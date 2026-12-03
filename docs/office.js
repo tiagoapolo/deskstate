@@ -725,7 +725,7 @@ function drawScreen(p) {
 /* ------------------------------------------------------------------ */
 /* Camera path, mood, resize, render                                   */
 /* ------------------------------------------------------------------ */
-const CAM_A = { pos: new V3(1.55, 1.85, 2.45), look: new V3(0.05, 0.62, 0.15) };
+const CAM_A = { pos: new V3(1.6, 1.95, 2.55), look: new V3(0.05, 0.86, 0.15) };
 const CAM_B = { pos: new V3(0.0, 1.52, 2.12), look: new V3(0.0, 0.97, -0.12) };
 const camPos = new V3(), camLook = new V3();
 const pointer = { x: 0, y: 0, tx: 0, ty: 0 };

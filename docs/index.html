@@ -67,19 +67,20 @@
   .btn svg { width: 18px; height: 18px; }
   nav .btn { padding: 7px 14px; font-size: 14px; }
 
-  /* ---------- Hero ---------- */
-  .hero {
-    min-height: 100svh; display: grid; place-items: center; text-align: center; padding: 120px 24px 80px;
-  }
-  .hero img { width: 112px; height: 112px; filter: drop-shadow(0 24px 40px rgba(0, 0, 0, .5)); animation: rise 1s cubic-bezier(.2, .8, .2, 1) both; }
-  .hero h1 {
-    margin-top: 28px; font-size: clamp(44px, 8vw, 92px); line-height: 1; letter-spacing: -.045em; font-weight: 700;
-    background: linear-gradient(180deg, #fff 30%, rgba(255, 255, 255, .55)); -webkit-background-clip: text; background-clip: text; color: transparent;
+  /* ---------- Opening title (first caption) ---------- */
+  .cap h1 {
+    font-size: clamp(36px, min(7vw, 9.5vh), 84px); line-height: 1; letter-spacing: -.045em; font-weight: 700;
+    color: #fff;
+    text-shadow: 0 4px 30px rgba(0,0,0,.6);
     animation: rise 1s .1s cubic-bezier(.2, .8, .2, 1) both;
   }
-  .hero p { margin: 22px auto 0; max-width: 30ch; font-size: clamp(18px, 2.2vw, 22px); color: var(--dim); animation: rise 1s .2s cubic-bezier(.2, .8, .2, 1) both; }
-  .hero .ctas { margin-top: 34px; display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; animation: rise 1s .3s cubic-bezier(.2, .8, .2, 1) both; }
-  .hint { margin-top: 64px; font-size: 13px; color: var(--dim); letter-spacing: .08em; text-transform: uppercase; animation: rise 1s .5s both; }
+  #cap1 { justify-content: flex-start; bottom: auto; }
+  #cap1 small { color: rgba(245,246,251,.82); animation: rise 1s .25s cubic-bezier(.2, .8, .2, 1) both; }
+  #cap1 .btn { margin-top: 10px; pointer-events: auto; font-size: 15px; letter-spacing: 0; text-shadow: none; animation: rise 1s .4s cubic-bezier(.2, .8, .2, 1) both; }
+  .hint {
+    position: absolute; left: 0; right: 0; bottom: 54px; z-index: 2; text-align: center; pointer-events: none;
+    font-size: 13px; color: var(--dim); letter-spacing: .08em; text-transform: uppercase; animation: rise 1s .6s both;
+  }
   .hint::after { content: ""; display: block; width: 1px; height: 38px; margin: 12px auto 0; background: linear-gradient(var(--dim), transparent); animation: pulse 2s ease-in-out infinite; }
   @keyframes rise { from { opacity: 0; transform: translateY(24px); } }
   @keyframes pulse { 50% { transform: scaleY(.5); transform-origin: top; opacity: .4; } }
@@ -93,9 +94,9 @@
   .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
   .stage::after {
     content: ""; position: absolute; inset: 0; pointer-events: none;
-    background: linear-gradient(180deg, rgba(7,8,15,.85) 0, rgba(7,8,15,0) 32%), linear-gradient(0deg, rgba(7,8,15,.9) 0, rgba(7,8,15,0) 18%);
+    background: linear-gradient(180deg, rgba(7,8,15,.92) 0, rgba(7,8,15,.55) 22%, rgba(7,8,15,0) 42%), linear-gradient(0deg, rgba(7,8,15,.9) 0, rgba(7,8,15,0) 18%);
   }
-  .captions { position: absolute; top: max(78px, 9vh); left: 0; right: 0; z-index: 2; height: 110px; text-align: center; pointer-events: none; }
+  .captions { position: absolute; top: max(78px, 9vh); left: 0; right: 0; z-index: 2; height: 170px; text-align: center; pointer-events: none; }
   .cap {
     position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
     font-size: clamp(26px, 4.4vw, 52px); font-weight: 700; letter-spacing: -.035em; line-height: 1.05;
@@ -137,7 +138,7 @@
   .cta h2 { margin-top: 20px; }
   .cta .ctas { margin-top: 30px; display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
   .term {
-    margin: 30px auto 0; max-width: 560px; display: flex; align-items: center; gap: 12px; text-align: left;
+    margin: 12px auto 0; max-width: 560px; display: flex; align-items: center; gap: 12px; text-align: left;
     padding: 14px 14px 14px 20px; border-radius: 16px; background: rgba(0,0,0,.35); border: 1px solid rgba(255,255,255,.12);
     font: 14px/1.5 ui-monospace, "SF Mono", Menlo, monospace; color: #d6deeb;
   }
@@ -173,24 +174,15 @@
   </a>
 </nav>
 
-<header class="hero" id="top">
-  <div>
-    <img src="icon.png" alt="DeskState app icon">
-    <h1>Every window,<br>back in place.</h1>
-    <p>Save your Mac's workspace. Restore it in one click.</p>
-    <div class="ctas">
-      <a class="btn primary" href="#get">Get DeskState</a>
-      <a class="btn ghost glass" href="#story">See it work</a>
-    </div>
-    <div class="hint">Scroll</div>
-  </div>
-</header>
-
 <!-- ============ Scroll story ============ -->
-<section class="story" id="story" aria-label="Before and after DeskState">
+<section class="story" id="top" aria-label="DeskState: before and after">
   <div class="stage">
     <div class="captions">
-      <div class="cap" id="cap1">Rebooted. Undocked.<br>Chaos.</div>
+      <div class="cap" id="cap1" style="opacity:1">
+        <h1>Every window,<br>back in place.</h1>
+        <small>Save your Mac's windows, tabs and displays. Restore them in one click.</small>
+        <a class="btn primary js-dl" href="#get"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg>Download for Mac — free</a>
+      </div>
       <div class="cap" id="cap2">
         <div class="keys"><span class="key">⌃</span><span class="key">⌘</span><span class="key">1</span></div>
         <small>One hotkey.</small>
@@ -200,6 +192,7 @@
 
     <canvas id="office" aria-hidden="true"></canvas>
     <div class="loading">Setting up the office…</div>
+    <div class="hint" id="hint">Scroll</div>
     <div class="progress"><i id="bar"></i></div>
   </div>
 </section>
@@ -209,10 +202,10 @@
   <h2 class="reveal">Small app. Big calm.</h2>
   <p class="sub reveal">Lives in your menu bar. Stays out of the way.</p>
   <div class="grid">
-    <div class="card glass reveal"><div class="ic">🗂️</div><h3>Workspaces</h3><p>Save a layout. Name it. Bring it back.</p></div>
+    <div class="card glass reveal"><div class="ic">🗂️</div><h3>Workspaces</h3><p>Save it. Restore it. Undo it.</p></div>
     <div class="card glass reveal"><div class="ic">🧭</div><h3>Browser tabs</h3><p>Safari, Chrome, Edge, Brave, Vivaldi.</p></div>
-    <div class="card glass reveal"><div class="ic">🖥️</div><h3>Any display setup</h3><p>Monitor gone? Windows adapt.</p></div>
-    <div class="card glass reveal"><div class="ic">⚡️</div><h3>Auto-restore</h3><p>On wake, or when a display connects.</p></div>
+    <div class="card glass reveal"><div class="ic">🖥️</div><h3>Every screen &amp; Space</h3><p>Monitor gone? Windows adapt.</p></div>
+    <div class="card glass reveal"><div class="ic">⚡️</div><h3>Auto-restore</h3><p>On wake, or when your monitors connect.</p></div>
     <div class="card glass reveal"><div class="ic">⌨️</div><h3>Hotkeys &amp; links</h3><p>⌃⌘1–6. Raycast, Alfred, Shortcuts.</p></div>
     <div class="card glass reveal"><div class="ic">🔒</div><h3>Private</h3><p>No account. No network. No telemetry.</p></div>
   </div>
@@ -223,15 +216,13 @@
   <div class="cta glass reveal">
     <img src="icon.png" alt="">
     <h2>Free. Open source.</h2>
-    <p class="sub">macOS 14 Sonoma or later. Liquid Glass on macOS 26.</p>
+    <p class="sub">For macOS 14 Sonoma and later. Plays nice with Rectangle, Magnet and macOS tiling.</p>
     <div class="ctas">
-      <a class="btn primary js-repo" href="#">
-        <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
-        View on GitHub
-      </a>
+      <a class="btn primary js-dl" href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg>Download for Mac</a>
+      <a class="btn ghost glass js-repo" href="#">View source</a>
     </div>
+    <p class="fine">Or build it yourself:</p>
     <div class="term"><code id="cmd">git clone REPO && cd deskstate && make install</code><button id="copy" type="button">Copy</button></div>
-    <p class="fine">Works alongside Rectangle, Magnet and macOS tiling.</p>
   </div>
 </section>
 
@@ -246,6 +237,7 @@
     ? `https://github.com/${host.split(".")[0]}/${seg || host}`
     : FALLBACK_REPO;
   document.querySelectorAll(".js-repo").forEach(a => { a.href = repo; a.target = "_blank"; a.rel = "noopener"; });
+  if (repo !== FALLBACK_REPO) document.querySelectorAll(".js-dl").forEach(a => { a.href = repo + "/releases/latest"; a.target = "_blank"; a.rel = "noopener"; });
   const cmd = document.getElementById("cmd");
   const repoName = repo === FALLBACK_REPO ? "deskstate" : repo.split("/").pop();
   cmd.textContent = `git clone ${repo === FALLBACK_REPO ? "<repo-url>" : repo + ".git"} && cd ${repoName} && make install`;
@@ -262,7 +254,8 @@
   document.querySelectorAll(".reveal").forEach((el, i) => { el.style.transitionDelay = `${(i % 3) * 80}ms`; io.observe(el); });
 
   /* ---- Scroll story: captions here, 3D in office.js ---- */
-  const story = document.getElementById("story");
+  const story = document.getElementById("top");
+  const hint = document.getElementById("hint");
   const caps = [1, 2, 3].map(i => document.getElementById("cap" + i));
   const keys = [...story.querySelectorAll(".key")];
   const bar = document.getElementById("bar");
@@ -290,6 +283,7 @@
     const press = band(p, .19, .22) * (1 - band(p, .26, .3));
     keys.forEach((k, i) => k.style.setProperty("--up", 1 - clamp(press * 1.4 - i * .15)));
     bar.style.transform = `scaleX(${p})`;
+    hint.style.opacity = 1 - band(p, 0, .05);
 
     if (window.officeRender) window.officeRender(p, time / 1000);
     if (visible) requestAnimationFrame(frame);
