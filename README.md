@@ -47,15 +47,8 @@ It is not a tiling manager. It sits alongside Rectangle, Magnet or the macOS til
 Download `DeskState-<version>.dmg` from [Releases](../../releases), open it and drag DeskState to
 Applications.
 
-Preview builds are not notarized by Apple yet, so macOS blocks the first launch. Open DeskState once,
-then go to **System Settings › Privacy & Security** and click **Open Anyway**. Or, in Terminal:
-
-```bash
-xattr -dr com.apple.quarantine /Applications/DeskState.app
-```
-
-On first launch DeskState asks for Accessibility access. With these preview builds, macOS asks again
-after each update.
+DeskState is signed with a Developer ID and notarized by Apple, so it opens without a warning. On first
+launch it asks for Accessibility access, which it needs to move windows.
 
 ## Requirements
 
@@ -111,7 +104,7 @@ All coordinates use the global top-left-origin space shared by Quartz and Access
 - [ ] Ask before an automatic restore.
 - [ ] Configurable hotkeys and a quick switcher.
 - [ ] Shortcuts app actions (App Intents).
-- [ ] Sparkle auto-updates and a notarized release build.
+- [ ] Sparkle auto-updates.
 
 ## Contributing
 

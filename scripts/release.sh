@@ -3,7 +3,7 @@
 # disk image in ./dist, with SHA-256 checksums.
 #
 #   ./scripts/release.sh
-#       Ad-hoc signed. Runs anywhere, but people must allow it once in System Settings ›
+#       Ad-hoc signed (for testing). People must allow it once in System Settings ›
 #       Privacy & Security, and macOS asks for Accessibility again after every update.
 #
 #   SIGN_IDENTITY="Developer ID Application: Name (TEAMID)" NOTARY_PROFILE=deskstate ./scripts/release.sh
