@@ -7,6 +7,11 @@
 <p align="center"><b>Every window, back where you left it.</b><br>
 A free, open-source menu bar app for macOS.</p>
 
+<p align="center">
+  <a href="https://tiagoapolo.github.io/deskstate/"><b>Website</b></a> ·
+  <a href="https://github.com/tiagoapolo/deskstate/releases/latest"><b>Download</b></a>
+</p>
+
 ---
 
 Save your apps, windows, browser tabs and displays as a workspace. Restore them in one click.
