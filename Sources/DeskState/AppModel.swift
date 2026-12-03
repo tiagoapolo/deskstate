@@ -1,0 +1,468 @@
+import AppKit
+import DeskStateCore
+import Observation
+import OSLog
+import ServiceManagement
+
+/// App state and every user-facing action. The UI, hotkeys, URL scheme and triggers all go through here.
+@MainActor
+@Observable
+final class AppModel {
+    static let shared = AppModel()
+
+    struct Status: Equatable {
+        var text: String
+        var isError = false
+        var id = UUID()
+    }
+
+    private(set) var workspaces: [Workspace] = []
+    private(set) var isTrusted = AXAccess.isTrusted
+    private(set) var restoringID: UUID?
+    private(set) var canUndo = false
+    private(set) var displayCount = 1
+    private(set) var launchAtLogin = SMAppService.mainApp.status == .enabled
+    private(set) var status: Status?
+
+    var isRestoring: Bool { restoringID != nil }
+
+    @ObservationIgnored private let store = WorkspaceStore()
+    @ObservationIgnored private let browsers: BrowserBridge
+    @ObservationIgnored private let capture: WindowCapture
+    @ObservationIgnored private let engine: RestoreEngine
+    @ObservationIgnored private let triggers = TriggerMonitor()
+    @ObservationIgnored private var undoSnapshot: Workspace?
+    @ObservationIgnored private var statusTask: Task<Void, Never>?
+    @ObservationIgnored private var trustTask: Task<Void, Never>?
+    @ObservationIgnored private let log = Logger(subsystem: "io.github.deskstate", category: "app")
+
+    private init() {
+        browsers = BrowserBridge()
+        capture = WindowCapture(browsers: browsers)
+        engine = RestoreEngine(browsers: browsers)
+    }
+
+    func start() {
+        do {
+            workspaces = try store.load()
+        } catch {
+            log.error("Could not load workspaces: \(error, privacy: .public)")
+            show("Couldn’t read saved workspaces", isError: true)
+        }
+        displayCount = Displays.current().count
+        registerHotKeys()
+        triggers.start { [weak self] fired in self?.handleTriggers(fired) }
+        if !isTrusted { watchTrust() }
+    }
+
+    // MARK: Permissions
+
+    func requestAccessibility() {
+        AXAccess.promptForTrust()
+        AXAccess.openSettings()
+        watchTrust()
+    }
+
+    private func requireTrust() -> Bool {
+        if AXAccess.isTrusted { return true }
+        AXAccess.promptForTrust()
+        watchTrust()
+        show("Allow DeskState in Accessibility settings first", isError: true)
+        return false
+    }
+
+    private func watchTrust() {
+        guard trustTask == nil else { return }
+        trustTask = Task {
+            while !AXAccess.isTrusted {
+                try? await Task.sleep(for: .seconds(1.5))
+            }
+            isTrusted = true
+            trustTask = nil
+        }
+    }
+
+    // MARK: Saving
+
+    func workspace(named name: String) -> Workspace? {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return workspaces.first { $0.name.caseInsensitiveCompare(name) == .orderedSame }
+    }
+
+    var suggestedName: String {
+        var n = workspaces.count + 1
+        while workspace(named: "Workspace \(n)") != nil { n += 1 }
+        return "Workspace \(n)"
+    }
+
+    /// What's on screen now (apps, windows, tabs), for the save page to choose apps from.
+    func captureCurrentLayout() -> Workspace? {
+        guard requireTrust() else { return nil }
+        return capture.captureWorkspace(named: "", includeTabs: true)
+    }
+
+    /// Saves `captured` without the `excluded` apps and returns the workspace's id.
+    ///
+    /// With `replacingID` it updates that workspace (and may rename it). Without, it replaces
+    /// a workspace of the same name, keeping its id and triggers, or adds a new one.
+    /// `restoreOnDisplayChange` sets the display trigger; `nil` keeps the workspace's current one.
+    @discardableResult
+    func save(
+        _ captured: Workspace,
+        named rawName: String,
+        excluding excluded: Set<String>,
+        replacing replacingID: UUID? = nil,
+        restoreOnDisplayChange: Bool? = nil
+    ) -> UUID? {
+        let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return nil }
+
+        let sameName = workspace(named: name)
+        if let replacingID, let sameName, sameName.id != replacingID {
+            show("A workspace named “\(name)” already exists", isError: true)
+            return nil
+        }
+        let old = replacingID.flatMap { id in workspaces.first { $0.id == id } } ?? sameName
+
+        var workspace = captured.excluding(excluded, previouslyExcluded: old?.excludedBundleIDs ?? [])
+        workspace.name = name
+        guard !workspace.includedApps.isEmpty else {
+            show("Choose at least one app", isError: true)
+            return nil
+        }
+
+        if let old {
+            workspace.id = old.id
+            workspace.createdAt = old.createdAt
+            workspace.restoreOnWake = old.restoreOnWake
+            workspace.restoreOnDisplayChange = old.restoreOnDisplayChange
+            workspace.displayRule = old.displayRule
+        }
+        // A new rule records the monitors and lid exactly as they are now; an edited one is kept.
+        if workspace.displayRule == nil, captured.hasExternalDisplay {
+            workspace.displayRule = suggestedDisplayRule(for: captured)
+        }
+        if let restoreOnDisplayChange { workspace.restoreOnDisplayChange = restoreOnDisplayChange }
+
+        if let old, let index = workspaces.firstIndex(where: { $0.id == old.id }) {
+            workspaces[index] = workspace
+        } else {
+            workspaces.append(workspace)
+        }
+        let released = workspace.restoreOnDisplayChange ? releaseDisplayTrigger(keeping: workspace.id) : []
+        persist()
+
+        var detail = "\(Workspace.plural(workspace.includedApps.count, "app")), \(Workspace.plural(workspace.windowCount, "window"))"
+        if workspace.tabCount > 0 { detail += ", \(Workspace.plural(workspace.tabCount, "tab"))" }
+        show("Saved “\(name)” · \(detail)" + Self.releasedNote(released))
+        return workspace.id
+    }
+
+    /// The display rule a capture gets: its monitors and lid as they are, unless updating a
+    /// workspace whose rule was already set.
+    func suggestedDisplayRule(for captured: Workspace, existing: Workspace? = nil) -> DisplayRule {
+        existing?.displayRule ?? DisplayRule.current(captured.displays, isLaptop: Hardware.isLaptop)
+    }
+
+    /// Another workspace whose display trigger fires in exactly the same situation as `rule`.
+    func displayTriggerOwner(for rule: DisplayRule, excluding id: UUID?) -> Workspace? {
+        workspaces.first { $0.id != id && $0.restoreOnDisplayChange && $0.displayTriggerKey == rule.key }
+    }
+
+    /// Two workspaces with identical rules would both claim the same moment, so only one keeps
+    /// it. Turns the trigger off for the others and returns their names.
+    private func releaseDisplayTrigger(keeping id: UUID) -> [String] {
+        guard let key = workspaces.first(where: { $0.id == id })?.displayTriggerKey else { return [] }
+        var released: [String] = []
+        for index in workspaces.indices
+        where workspaces[index].id != id && workspaces[index].restoreOnDisplayChange
+            && workspaces[index].displayTriggerKey == key {
+            workspaces[index].restoreOnDisplayChange = false
+            released.append(workspaces[index].name)
+        }
+        return released
+    }
+
+    /// Changes which monitors and lid state trigger a workspace.
+    func setDisplayRule(_ id: UUID, _ rule: DisplayRule) {
+        guard let index = workspaces.firstIndex(where: { $0.id == id }) else { return }
+        if workspaces[index].restoreOnDisplayChange, rule.monitors.isEmpty {
+            show("Keep at least one monitor, or turn the rule off", isError: true)
+            return
+        }
+        workspaces[index].displayRule = rule
+        workspaces[index].updatedAt = Date()
+        let released = workspaces[index].restoreOnDisplayChange ? releaseDisplayTrigger(keeping: id) : []
+        persist()
+        if !released.isEmpty { show(Self.releasedNote(released).dropFirst(3).description) }
+    }
+
+    private static func releasedNote(_ names: [String]) -> String {
+        guard !names.isEmpty else { return "" }
+        return " · " + names.map { "“\($0)”" }.joined(separator: ", ") + " had the same display rule and was turned off"
+    }
+
+    /// Captures and saves in one step (deskstate://save links), keeping earlier app exclusions.
+    @discardableResult
+    func saveWorkspace(named rawName: String) -> Bool {
+        guard let captured = captureCurrentLayout() else { return false }
+        let excluded = workspace(named: rawName)?.excludedBundleIDs ?? []
+        return save(captured, named: rawName, excluding: excluded) != nil
+    }
+
+    func rename(_ id: UUID, to rawName: String) {
+        let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, let index = workspaces.firstIndex(where: { $0.id == id }) else { return }
+        if let other = workspace(named: name), other.id != id {
+            show("A workspace named “\(name)” already exists", isError: true)
+            return
+        }
+        workspaces[index].name = name
+        workspaces[index].updatedAt = Date()
+        persist()
+    }
+
+    func delete(_ id: UUID) {
+        guard let index = workspaces.firstIndex(where: { $0.id == id }) else { return }
+        let removed = workspaces.remove(at: index)
+        persist()
+        show("Deleted “\(removed.name)”")
+    }
+
+    func move(_ id: UUID, by offset: Int) {
+        guard let index = workspaces.firstIndex(where: { $0.id == id }) else { return }
+        let target = index + offset
+        guard workspaces.indices.contains(target) else { return }
+        workspaces.swapAt(index, target)
+        persist()
+    }
+
+    func setRestoreOnWake(_ id: UUID, _ on: Bool) {
+        guard let index = workspaces.firstIndex(where: { $0.id == id }) else { return }
+        workspaces[index].restoreOnWake = on
+        persist()
+    }
+
+    func setRestoreOnDisplayChange(_ id: UUID, _ on: Bool) {
+        guard let index = workspaces.firstIndex(where: { $0.id == id }) else { return }
+        if on, workspaces[index].displayRule?.monitors.isEmpty ?? true {
+            // No monitors chosen yet: start from what's connected now.
+            let current = DisplayRule.current(Displays.current(), isLaptop: Hardware.isLaptop)
+            if !current.monitors.isEmpty {
+                workspaces[index].displayRule = current
+            } else if workspaces[index].displayRule != nil {
+                show("Connect an external monitor to choose it here", isError: true)
+                return
+            }
+            // Otherwise a workspace without a rule matches exactly the displays it was saved with.
+        }
+        workspaces[index].restoreOnDisplayChange = on
+        let released = on ? releaseDisplayTrigger(keeping: id) : []
+        persist()
+        if !released.isEmpty { show(Self.releasedNote(released).dropFirst(3).description) }
+    }
+
+    /// Includes or leaves out one saved app. The last included app can't be switched off.
+    func setApp(_ bundleID: String, included: Bool, in id: UUID) {
+        guard let index = workspaces.firstIndex(where: { $0.id == id }) else { return }
+        var workspace = workspaces[index]
+        workspace.setIncluded(bundleID, included)
+        guard !workspace.includedApps.isEmpty else {
+            show("A workspace needs at least one app", isError: true)
+            return
+        }
+        workspace.updatedAt = Date()
+        workspaces[index] = workspace
+        persist()
+    }
+
+    /// Includes every saved app.
+    func includeAllApps(in id: UUID) {
+        guard let index = workspaces.firstIndex(where: { $0.id == id }) else { return }
+        for app in workspaces[index].apps {
+            workspaces[index].setIncluded(app.bundleID, true)
+        }
+        workspaces[index].updatedAt = Date()
+        persist()
+    }
+
+    func copyRestoreLink(_ id: UUID) {
+        guard let workspace = workspaces.first(where: { $0.id == id }) else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(URLCommand.restoreLink(for: workspace).absoluteString, forType: .string)
+        show("Copied restore link for “\(workspace.name)”")
+    }
+
+    // MARK: Restoring
+
+    func restore(_ id: UUID, mode: RestoreMode = .full) {
+        guard let workspace = workspaces.first(where: { $0.id == id }) else { return }
+        run(workspace, mode: mode, takeSnapshot: true)
+    }
+
+    func undoLastRestore() {
+        guard let snapshot = undoSnapshot else { return }
+        undoSnapshot = nil
+        canUndo = false
+        run(snapshot, mode: .layoutOnly, takeSnapshot: false, message: "Undid last restore")
+    }
+
+    private func run(_ workspace: Workspace, mode: RestoreMode, takeSnapshot: Bool, message: String? = nil) {
+        guard restoringID == nil, requireTrust() else { return }
+        if takeSnapshot {
+            undoSnapshot = capture.captureWorkspace(named: "Before \(workspace.name)", includeTabs: false)
+        }
+        restoringID = workspace.id
+        Task {
+            let report = await engine.restore(workspace, mode: mode)
+            restoringID = nil
+            canUndo = undoSnapshot != nil
+            show(message ?? report.summary(for: workspace.name, mode: mode), isError: !report.failedApps.isEmpty)
+        }
+    }
+
+    private func handleTriggers(_ fired: Set<TriggerMonitor.Trigger>) {
+        let displays = Displays.current()
+        displayCount = displays.count
+        guard restoringID == nil else { return }
+
+        let fingerprint = DisplayInfo.fingerprint(displays)
+        var candidates: [Workspace] = []
+        if fired.contains(.displaysChanged) {
+            // Every workspace whose rule matches, most specific first (more monitors, then lid).
+            let matches = workspaces.compactMap { workspace -> (Workspace, Int)? in
+                guard workspace.restoreOnDisplayChange, let score = workspace.displayMatch(displays) else { return nil }
+                return (workspace, score)
+            }
+            candidates += matches.enumerated()
+                .sorted { $0.element.1 != $1.element.1 ? $0.element.1 > $1.element.1 : $0.offset < $1.offset }
+                .map(\.element.0)
+        }
+        if fired.contains(.wake) {
+            let armed = workspaces.filter(\.restoreOnWake)
+            candidates += armed.filter { $0.displayFingerprint == fingerprint } + armed
+        }
+        guard let workspace = candidates.first else { return }
+        log.info("Auto-restoring \(workspace.name, privacy: .public) after \(String(describing: fired), privacy: .public)")
+        // Automatic restores only move windows; they never launch apps the user may have quit on purpose.
+        run(workspace, mode: .layoutOnly, takeSnapshot: true)
+    }
+
+    // MARK: URL scheme
+
+    func handle(url: URL) {
+        guard let command = URLCommand(url: url) else {
+            show("Unknown link: \(url.absoluteString)", isError: true)
+            return
+        }
+        switch command {
+        case let .restore(target, mode):
+            let match = UUID(uuidString: target).flatMap { id in workspaces.first { $0.id == id } }
+                ?? workspace(named: target)
+            guard let match else {
+                show("No workspace named “\(target)”", isError: true)
+                return
+            }
+            run(match, mode: mode, takeSnapshot: true)
+        case let .save(name):
+            saveWorkspace(named: name)
+        case .undo:
+            undoLastRestore()
+        }
+    }
+
+    // MARK: Settings
+
+    func setLaunchAtLogin(_ on: Bool) {
+        do {
+            if on {
+                try SMAppService.mainApp.register()
+            } else {
+                try SMAppService.mainApp.unregister()
+            }
+        } catch {
+            show("Couldn’t change login item: \(error.localizedDescription)", isError: true)
+        }
+        launchAtLogin = SMAppService.mainApp.status == .enabled
+    }
+
+    func revealDataFolder() {
+        NSWorkspace.shared.activateFileViewerSelecting([store.fileURL])
+    }
+
+    #if DEBUG
+    /// Set by `--demo`: changes stay in memory so sample data never reaches the real file.
+    @ObservationIgnored private var isDemo = false
+
+    /// Debug builds only: sample workspaces for looking at the UI. Kept in memory, never saved.
+    func loadDemoWorkspaces() {
+        let laptop = DisplayInfo(uuid: "DEMO-LAPTOP", name: "Built-in Display",
+                                 frame: CGRect(x: 0, y: 0, width: 1512, height: 982),
+                                 visibleFrame: CGRect(x: 0, y: 33, width: 1512, height: 949), isMain: true, isBuiltIn: true)
+        let studio = DisplayInfo(uuid: "DEMO-STUDIO", name: "Studio Display",
+                                 frame: CGRect(x: 1512, y: 0, width: 2560, height: 1440),
+                                 visibleFrame: CGRect(x: 1512, y: 25, width: 2560, height: 1415), isMain: false, isBuiltIn: false)
+        func app(_ name: String, windows: Int, tabs: Int = 0) -> AppState {
+            AppState(
+                bundleID: "demo.\(name)", name: name, bundlePath: nil,
+                windows: (0..<windows).map { WindowState(title: "\(name) \($0)", frame: .zero, displayUUID: laptop.uuid) },
+                browserWindows: tabs > 0 ? [BrowserWindow(title: name, frame: .zero, displayUUID: laptop.uuid,
+                                                          tabs: (0..<tabs).map { "https://example.com/\($0)" }, activeTabIndex: 0)] : nil
+            )
+        }
+        isDemo = true
+        workspaces = [
+            Workspace(name: "Desk Setup", displays: [laptop, studio],
+                      apps: [app("Xcode", windows: 2), app("Safari", windows: 2, tabs: 14), app("Slack", windows: 1), app("Terminal", windows: 3)],
+                      restoreOnDisplayChange: true,
+                      displayRule: DisplayRule.current([laptop, studio], isLaptop: true)),
+            Workspace(name: "Writing", displays: [laptop],
+                      apps: [app("Pages", windows: 1), app("Safari", windows: 1, tabs: 4)]),
+            Workspace(name: "Meetings", displays: [laptop],
+                      apps: [app("Zoom", windows: 1), app("Notes", windows: 1), app("Calendar", windows: 1)],
+                      restoreOnWake: true),
+        ]
+        registerHotKeys()
+    }
+    #endif
+
+    // MARK: Helpers
+
+    private func persist() {
+        #if DEBUG
+        if isDemo {
+            registerHotKeys()
+            return
+        }
+        #endif
+        do {
+            try store.save(workspaces)
+        } catch {
+            log.error("Could not save workspaces: \(error, privacy: .public)")
+            show("Couldn’t save workspaces: \(error.localizedDescription)", isError: true)
+        }
+        registerHotKeys()
+    }
+
+    private func registerHotKeys() {
+        let hotKeys = HotKeyCenter.shared
+        hotKeys.unregisterAll()
+        for (workspace, keyCode) in zip(workspaces, HotKeyCenter.workspaceKeyCodes) {
+            let id = workspace.id
+            hotKeys.register(keyCode: keyCode, modifiers: HotKeyCenter.workspaceModifiers) { [weak self] in
+                self?.restore(id)
+            }
+        }
+    }
+
+    private func show(_ text: String, isError: Bool = false) {
+        let status = Status(text: text, isError: isError)
+        self.status = status
+        statusTask?.cancel()
+        statusTask = Task {
+            try? await Task.sleep(for: .seconds(6))
+            guard !Task.isCancelled, self.status?.id == status.id else { return }
+            self.status = nil
+        }
+    }
+}

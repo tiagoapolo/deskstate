@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>DeskState: every window, back where you left it</title>
+<meta name="description" content="A free, open-source macOS menu bar app that saves your windows, tabs and displays, and restores them in one click.">
+<meta property="og:title" content="DeskState">
+<meta property="og:description" content="Every window, back where you left it. Free and open source for macOS.">
+<meta property="og:image" content="icon.png">
+<meta name="theme-color" content="#07080f">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<style>
+  :root {
+    --bg: #07080f;
+    --ink: #f5f6fb;
+    --dim: rgba(245, 246, 251, .62);
+    --line: rgba(255, 255, 255, .85);
+    --glass: rgba(255, 255, 255, .07);
+    --glass-edge: rgba(255, 255, 255, .16);
+    --accent: #7cc4ff;
+    --warm: 255, 154, 90;
+    --cool: 110, 190, 255;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { background: var(--bg); color: var(--ink); scroll-behavior: smooth; }
+  body {
+    font: 400 17px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+  a { color: inherit; text-decoration: none; }
+
+  /* ---------- Ambient background ---------- */
+  .aurora { position: fixed; inset: -20vmax; z-index: -1; pointer-events: none; filter: blur(70px); opacity: .55; }
+  .aurora i { position: absolute; border-radius: 50%; animation: drift 24s ease-in-out infinite alternate; }
+  .aurora i:nth-child(1) { width: 60vmax; height: 60vmax; left: 0; top: 0; background: radial-gradient(circle, #3b4cff 0, transparent 65%); }
+  .aurora i:nth-child(2) { width: 50vmax; height: 50vmax; right: 0; top: 20vmax; background: radial-gradient(circle, #00b3a4 0, transparent 65%); animation-delay: -8s; }
+  .aurora i:nth-child(3) { width: 55vmax; height: 55vmax; left: 25vmax; bottom: 0; background: radial-gradient(circle, #b44bff 0, transparent 65%); animation-delay: -16s; }
+  @keyframes drift { to { transform: translate(8vmax, -6vmax) scale(1.15); } }
+
+  /* ---------- Glass ---------- */
+  .glass {
+    background: var(--glass);
+    border: 1px solid var(--glass-edge);
+    backdrop-filter: blur(24px) saturate(180%);
+    -webkit-backdrop-filter: blur(24px) saturate(180%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), 0 20px 50px -20px rgba(0, 0, 0, .6);
+  }
+
+  /* ---------- Nav ---------- */
+  nav {
+    position: fixed; top: 14px; left: 50%; transform: translateX(-50%); z-index: 10;
+    display: flex; align-items: center; gap: 28px; padding: 8px 8px 8px 14px; border-radius: 999px;
+  }
+  nav .brand { display: flex; align-items: center; gap: 9px; font-weight: 600; letter-spacing: -.01em; }
+  nav .brand img { width: 26px; height: 26px; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px; padding: 10px 18px; border-radius: 999px;
+    font-weight: 600; font-size: 15px; transition: transform .2s, background .2s;
+  }
+  .btn:hover { transform: translateY(-1px); }
+  .btn.primary { background: var(--ink); color: #0b0d18; }
+  .btn.primary:hover { background: #fff; }
+  .btn.ghost:hover { background: rgba(255, 255, 255, .14); }
+  .btn svg { width: 18px; height: 18px; }
+  nav .btn { padding: 7px 14px; font-size: 14px; }
+
+  /* ---------- Hero ---------- */
+  .hero {
+    min-height: 100svh; display: grid; place-items: center; text-align: center; padding: 120px 24px 80px;
+  }
+  .hero img { width: 112px; height: 112px; filter: drop-shadow(0 24px 40px rgba(0, 0, 0, .5)); animation: rise 1s cubic-bezier(.2, .8, .2, 1) both; }
+  .hero h1 {
+    margin-top: 28px; font-size: clamp(44px, 8vw, 92px); line-height: 1; letter-spacing: -.045em; font-weight: 700;
+    background: linear-gradient(180deg, #fff 30%, rgba(255, 255, 255, .55)); -webkit-background-clip: text; background-clip: text; color: transparent;
+    animation: rise 1s .1s cubic-bezier(.2, .8, .2, 1) both;
+  }
+  .hero p { margin: 22px auto 0; max-width: 30ch; font-size: clamp(18px, 2.2vw, 22px); color: var(--dim); animation: rise 1s .2s cubic-bezier(.2, .8, .2, 1) both; }
+  .hero .ctas { margin-top: 34px; display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; animation: rise 1s .3s cubic-bezier(.2, .8, .2, 1) both; }
+  .hint { margin-top: 64px; font-size: 13px; color: var(--dim); letter-spacing: .08em; text-transform: uppercase; animation: rise 1s .5s both; }
+  .hint::after { content: ""; display: block; width: 1px; height: 38px; margin: 12px auto 0; background: linear-gradient(var(--dim), transparent); animation: pulse 2s ease-in-out infinite; }
+  @keyframes rise { from { opacity: 0; transform: translateY(24px); } }
+  @keyframes pulse { 50% { transform: scaleY(.5); transform-origin: top; opacity: .4; } }
+
+  /* ---------- Story (sticky scroll) ---------- */
+  .story { height: 460vh; position: relative; }
+  .stage {
+    position: sticky; top: 0; height: 100svh; overflow: hidden;
+    
+  }
+  .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .stage::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: linear-gradient(180deg, rgba(7,8,15,.85) 0, rgba(7,8,15,0) 32%), linear-gradient(0deg, rgba(7,8,15,.9) 0, rgba(7,8,15,0) 18%);
+  }
+  .captions { position: absolute; top: max(78px, 9vh); left: 0; right: 0; z-index: 2; height: 110px; text-align: center; pointer-events: none; }
+  .cap {
+    position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+    font-size: clamp(26px, 4.4vw, 52px); font-weight: 700; letter-spacing: -.035em; line-height: 1.05;
+    text-shadow: 0 4px 30px rgba(0,0,0,.6); opacity: 0; will-change: opacity, transform;
+  }
+  .cap small { font-size: clamp(14px, 1.6vw, 18px); font-weight: 500; letter-spacing: 0; color: var(--dim); }
+  .keys { display: flex; gap: 10px; }
+  .key {
+    min-width: 1.5em; padding: .1em .35em; border-radius: .22em; font-size: clamp(26px, 3.8vw, 44px); font-weight: 600; text-align: center;
+    background: linear-gradient(180deg, rgba(255,255,255,.2), rgba(255,255,255,.08));
+    border: 1px solid rgba(255, 255, 255, .25);
+    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 calc(var(--up, 1) * 6px) 0 rgba(255,255,255,.08), 0 14px 30px -10px rgba(0,0,0,.7);
+    transform: translateY(calc((1 - var(--up, 1)) * 6px));
+  }
+  .loading { position: absolute; inset: 0; display: grid; place-items: center; color: var(--dim); font-size: 14px; letter-spacing: .08em; text-transform: uppercase; transition: opacity .6s; }
+  .has3d .loading { opacity: 0; pointer-events: none; }
+  .no3d .loading::after { content: " (3D needs WebGL)"; }
+
+  .progress { position: absolute; bottom: 28px; left: 50%; transform: translateX(-50%); z-index: 2; width: min(260px, 50vw); height: 3px; border-radius: 2px; background: rgba(255,255,255,.12); overflow: hidden; }
+  .progress i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, rgb(var(--warm)), rgb(var(--cool))); transform-origin: left; transform: scaleX(0); }
+
+  /* ---------- Features ---------- */
+  section.block { max-width: 1100px; margin: 0 auto; padding: 120px 24px; }
+  h2 { font-size: clamp(34px, 5vw, 60px); letter-spacing: -.04em; line-height: 1.05; text-align: center; font-weight: 700; }
+  .sub { text-align: center; color: var(--dim); margin-top: 14px; font-size: 19px; }
+  .grid { margin-top: 56px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .card { padding: 26px; border-radius: 26px; transition: transform .3s, background .3s; }
+  .card:hover { transform: translateY(-4px); background: rgba(255,255,255,.1); }
+  .card .ic { width: 44px; height: 44px; border-radius: 13px; display: grid; place-items: center; font-size: 22px; background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.15); }
+  .card h3 { margin-top: 18px; font-size: 19px; letter-spacing: -.01em; }
+  .card p { margin-top: 6px; color: var(--dim); font-size: 15px; }
+  .reveal { opacity: 0; transform: translateY(30px); transition: opacity .8s cubic-bezier(.2,.8,.2,1), transform .8s cubic-bezier(.2,.8,.2,1); }
+  .reveal.in { opacity: 1; transform: none; }
+
+  /* ---------- CTA ---------- */
+  .cta { text-align: center; padding: 64px 28px; border-radius: 36px; }
+  .cta img { width: 84px; height: 84px; }
+  .cta h2 { margin-top: 20px; }
+  .cta .ctas { margin-top: 30px; display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+  .term {
+    margin: 30px auto 0; max-width: 560px; display: flex; align-items: center; gap: 12px; text-align: left;
+    padding: 14px 14px 14px 20px; border-radius: 16px; background: rgba(0,0,0,.35); border: 1px solid rgba(255,255,255,.12);
+    font: 14px/1.5 ui-monospace, "SF Mono", Menlo, monospace; color: #d6deeb;
+  }
+  .term code { flex: 1; overflow-x: auto; white-space: nowrap; }
+  .term code::before { content: "$ "; color: #7fdb8a; }
+  .term button { flex: none; cursor: pointer; border: 0; border-radius: 10px; padding: 7px 12px; background: rgba(255,255,255,.12); color: var(--ink); font: 600 13px -apple-system, system-ui, sans-serif; }
+  .term button:hover { background: rgba(255,255,255,.2); }
+  .fine { margin-top: 18px; color: var(--dim); font-size: 14px; }
+  footer { text-align: center; padding: 20px 24px 50px; color: var(--dim); font-size: 13px; }
+  footer a { text-decoration: underline; text-underline-offset: 3px; }
+
+  @media (max-width: 860px) { .grid { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 640px) {
+    .grid { grid-template-columns: 1fr; }
+    nav { gap: 16px; }
+    .story { height: 380vh; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .aurora i, .hint::after { animation: none; }
+    html { scroll-behavior: auto; }
+  }
+</style>
+</head>
+<body>
+
+<div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+
+<nav class="glass">
+  <a class="brand" href="#top"><img src="icon.png" alt="">DeskState</a>
+  <a class="btn primary js-repo" href="#get">
+    <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+    GitHub
+  </a>
+</nav>
+
+<header class="hero" id="top">
+  <div>
+    <img src="icon.png" alt="DeskState app icon">
+    <h1>Every window,<br>back in place.</h1>
+    <p>Save your Mac's workspace. Restore it in one click.</p>
+    <div class="ctas">
+      <a class="btn primary" href="#get">Get DeskState</a>
+      <a class="btn ghost glass" href="#story">See it work</a>
+    </div>
+    <div class="hint">Scroll</div>
+  </div>
+</header>
+
+<!-- ============ Scroll story ============ -->
+<section class="story" id="story" aria-label="Before and after DeskState">
+  <div class="stage">
+    <div class="captions">
+      <div class="cap" id="cap1">Rebooted. Undocked.<br>Chaos.</div>
+      <div class="cap" id="cap2">
+        <div class="keys"><span class="key">⌃</span><span class="key">⌘</span><span class="key">1</span></div>
+        <small>One hotkey.</small>
+      </div>
+      <div class="cap" id="cap3">Exactly how you left it.</div>
+    </div>
+
+    <canvas id="office" aria-hidden="true"></canvas>
+    <div class="loading">Setting up the office…</div>
+    <div class="progress"><i id="bar"></i></div>
+  </div>
+</section>
+
+<!-- ============ Features ============ -->
+<section class="block">
+  <h2 class="reveal">Small app. Big calm.</h2>
+  <p class="sub reveal">Lives in your menu bar. Stays out of the way.</p>
+  <div class="grid">
+    <div class="card glass reveal"><div class="ic">🗂️</div><h3>Workspaces</h3><p>Save a layout. Name it. Bring it back.</p></div>
+    <div class="card glass reveal"><div class="ic">🧭</div><h3>Browser tabs</h3><p>Safari, Chrome, Edge, Brave, Vivaldi.</p></div>
+    <div class="card glass reveal"><div class="ic">🖥️</div><h3>Any display setup</h3><p>Monitor gone? Windows adapt.</p></div>
+    <div class="card glass reveal"><div class="ic">⚡️</div><h3>Auto-restore</h3><p>On wake, or when a display connects.</p></div>
+    <div class="card glass reveal"><div class="ic">⌨️</div><h3>Hotkeys &amp; links</h3><p>⌃⌘1–6. Raycast, Alfred, Shortcuts.</p></div>
+    <div class="card glass reveal"><div class="ic">🔒</div><h3>Private</h3><p>No account. No network. No telemetry.</p></div>
+  </div>
+</section>
+
+<!-- ============ CTA ============ -->
+<section class="block" id="get">
+  <div class="cta glass reveal">
+    <img src="icon.png" alt="">
+    <h2>Free. Open source.</h2>
+    <p class="sub">macOS 14 Sonoma or later. Liquid Glass on macOS 26.</p>
+    <div class="ctas">
+      <a class="btn primary js-repo" href="#">
+        <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+        View on GitHub
+      </a>
+    </div>
+    <div class="term"><code id="cmd">git clone REPO && cd deskstate && make install</code><button id="copy" type="button">Copy</button></div>
+    <p class="fine">Works alongside Rectangle, Magnet and macOS tiling.</p>
+  </div>
+</section>
+
+<footer>MIT License · <a class="js-repo" href="#">Source on GitHub</a></footer>
+
+<script>
+(() => {
+  /* ---- Repo link: auto-detected on GitHub Pages (user.github.io/repo) ---- */
+  const FALLBACK_REPO = "https://github.com/";
+  const host = location.hostname, seg = location.pathname.split("/").filter(Boolean)[0];
+  const repo = host.endsWith(".github.io")
+    ? `https://github.com/${host.split(".")[0]}/${seg || host}`
+    : FALLBACK_REPO;
+  document.querySelectorAll(".js-repo").forEach(a => { a.href = repo; a.target = "_blank"; a.rel = "noopener"; });
+  const cmd = document.getElementById("cmd");
+  const repoName = repo === FALLBACK_REPO ? "deskstate" : repo.split("/").pop();
+  cmd.textContent = `git clone ${repo === FALLBACK_REPO ? "<repo-url>" : repo + ".git"} && cd ${repoName} && make install`;
+  document.getElementById("copy").addEventListener("click", e => {
+    navigator.clipboard.writeText(cmd.textContent).then(() => {
+      e.target.textContent = "Copied"; setTimeout(() => (e.target.textContent = "Copy"), 1400);
+    });
+  });
+
+  /* ---- Reveal on scroll ---- */
+  const io = new IntersectionObserver(es => es.forEach(en => {
+    if (en.isIntersecting) { en.target.classList.add("in"); io.unobserve(en.target); }
+  }), { threshold: .15 });
+  document.querySelectorAll(".reveal").forEach((el, i) => { el.style.transitionDelay = `${(i % 3) * 80}ms`; io.observe(el); });
+
+  /* ---- Scroll story: captions here, 3D in office.js ---- */
+  const story = document.getElementById("story");
+  const caps = [1, 2, 3].map(i => document.getElementById("cap" + i));
+  const keys = [...story.querySelectorAll(".key")];
+  const bar = document.getElementById("bar");
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const clamp = (v, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
+  const band = (p, a, b) => clamp((p - a) / (b - a));
+
+  let p = 0, target = 0, visible = true;
+  const read = () => {
+    const r = story.getBoundingClientRect();
+    target = clamp(-r.top / (r.height - innerHeight));
+  };
+
+  function frame(time) {
+    p += (target - p) * (still ? 1 : .12);
+    window.deskProgress = p;
+
+    const c1 = 1 - band(p, .12, .18);
+    const c2 = band(p, .13, .19) * (1 - band(p, .5, .58));
+    const c3 = band(p, .6, .68);
+    [c1, c2, c3].forEach((o, i) => {
+      caps[i].style.opacity = o;
+      caps[i].style.transform = `translateY(${(1 - o) * (i === 0 ? -14 : 14)}px) scale(${.96 + o * .04})`;
+    });
+    const press = band(p, .19, .22) * (1 - band(p, .26, .3));
+    keys.forEach((k, i) => k.style.setProperty("--up", 1 - clamp(press * 1.4 - i * .15)));
+    bar.style.transform = `scaleX(${p})`;
+
+    if (window.officeRender) window.officeRender(p, time / 1000);
+    if (visible) requestAnimationFrame(frame);
+  }
+
+  new IntersectionObserver(([en]) => {
+    const was = visible; visible = en.isIntersecting;
+    if (visible && !was) requestAnimationFrame(frame);
+  }).observe(story);
+
+  addEventListener("scroll", read, { passive: true });
+  addEventListener("resize", read);
+  read(); p = target;
+  requestAnimationFrame(frame);
+})();
+</script>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+<script type="module" src="office.js"></script>
+</body>
+</html>
