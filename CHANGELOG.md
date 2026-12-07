@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.0
 
 - Choose whether to save browser tabs when saving or updating a workspace. Without them, a restore
   brings browser windows back in place without reopening pages.
