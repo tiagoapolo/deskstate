@@ -193,6 +193,14 @@ public struct Workspace: Codable, Hashable, Sendable, Identifiable {
     }
     public var windowCount: Int { includedApps.reduce(0) { $0 + $1.windows.count } }
     public var tabCount: Int { includedApps.reduce(0) { $0 + ($1.browserWindows ?? []).reduce(0) { $0 + $1.tabs.count } } }
+
+    /// This workspace without browser tabs: browsers are then restored like any other app,
+    /// by launching them and moving their windows, without reopening pages.
+    public func withoutTabs() -> Workspace {
+        var copy = self
+        for index in copy.apps.indices { copy.apps[index].browserWindows = nil }
+        return copy
+    }
 }
 
 public enum RestoreMode: String, Codable, Sendable, CaseIterable {

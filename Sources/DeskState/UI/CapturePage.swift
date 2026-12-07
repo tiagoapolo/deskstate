@@ -14,6 +14,10 @@ struct CapturePage: View {
     @State private var name: String
     @State private var excluded: Set<String>
     @State private var restoreOnDisplayChange: Bool
+    @State private var saveTabs: Bool
+
+    /// The last choice on this page, used for new workspaces.
+    private static let saveTabsKey = "saveBrowserTabs"
 
     init(model: AppModel, existing: Workspace?, route: Binding<PanelView.Route>) {
         self.model = model
@@ -22,6 +26,10 @@ struct CapturePage: View {
         _name = State(initialValue: existing?.name ?? model.suggestedName)
         _excluded = State(initialValue: existing?.excludedBundleIDs ?? [])
         _restoreOnDisplayChange = State(initialValue: existing?.restoreOnDisplayChange ?? false)
+        // An update keeps what the workspace did last time it had a browser; otherwise the last choice.
+        let savedBrowser = existing?.apps.first { BrowserBridge.isSupported($0.bundleID) }
+        _saveTabs = State(initialValue: savedBrowser.map { $0.browserWindows != nil }
+            ?? (UserDefaults.standard.object(forKey: Self.saveTabsKey) as? Bool ?? true))
     }
 
     var body: some View {
@@ -35,11 +43,16 @@ struct CapturePage: View {
                     .transition(.opacity)
             }
 
+            if let captured, captured.tabCount > 0 {
+                tabsToggle(captured)
+                    .transition(.opacity)
+            }
+
             Group {
                 if !model.isTrusted {
                     permissionNeeded
                 } else if let captured {
-                    appList(captured)
+                    appList(saveTabs ? captured : captured.withoutTabs())
                 } else {
                     ProgressView("Reading your windows…")
                         .controlSize(.small)
@@ -90,6 +103,30 @@ struct CapturePage: View {
                     .padding(.horizontal, 12)
             }
         }
+    }
+
+    // MARK: Tabs
+
+    /// Offered when a browser's tabs were read: save them so a restore reopens the pages,
+    /// or leave them out and only bring the browser's windows back.
+    private func tabsToggle(_ captured: Workspace) -> some View {
+        let browsers = captured.apps
+            .filter { !excluded.contains($0.bundleID) && !($0.browserWindows ?? []).isEmpty }
+            .map(\.name)
+        let tabs = captured.excluding(excluded).tabCount
+        return GlassSection {
+            ToggleRow(
+                title: "Save Browser Tabs",
+                subtitle: saveTabs
+                    ? "\(Workspace.plural(tabs, "tab")) in \(browsers.joined(separator: ", "))"
+                    : "Restores browser windows without reopening pages",
+                symbol: "globe",
+                color: .blue,
+                isOn: $saveTabs
+            )
+        }
+        .disabled(browsers.isEmpty)
+        .opacity(browsers.isEmpty ? 0.5 : 1)
     }
 
     // MARK: Name
@@ -215,11 +252,12 @@ struct CapturePage: View {
     private func save() {
         guard canSave, let captured,
               let id = model.save(
-                  captured, named: trimmedName, excluding: excluded, replacing: existing?.id,
+                  saveTabs ? captured : captured.withoutTabs(), named: trimmedName, excluding: excluded, replacing: existing?.id,
                   // Without an external monitor the switch isn't shown; keep whatever was set.
                   restoreOnDisplayChange: captured.hasExternalDisplay ? restoreOnDisplayChange : nil
               )
         else { return }
+        UserDefaults.standard.set(saveTabs, forKey: Self.saveTabsKey)
         route = existing == nil ? .home : .workspace(id)
     }
 

@@ -135,3 +135,19 @@ import Testing
         #expect(try store.load() == [workspace])
     }
 }
+
+@Suite struct WithoutTabsTests {
+    @Test func dropsTabsButKeepsWindows() {
+        let window = WindowState(title: "Safari", frame: .zero, displayUUID: nil)
+        let browser = AppState(bundleID: "com.apple.Safari", name: "Safari", bundlePath: nil, windows: [window],
+                               browserWindows: [BrowserWindow(title: "Safari", frame: .zero, displayUUID: nil,
+                                                              tabs: ["https://a", "https://b"], activeTabIndex: 0)])
+        let workspace = Workspace(name: "Work", displays: [], apps: [browser])
+        #expect(workspace.tabCount == 2)
+
+        let stripped = workspace.withoutTabs()
+        #expect(stripped.tabCount == 0)
+        #expect(stripped.apps[0].browserWindows == nil)
+        #expect(stripped.windowCount == 1)
+    }
+}

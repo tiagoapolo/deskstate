@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Choose whether to save browser tabs when saving or updating a workspace. Without them, a restore
+  brings browser windows back in place without reopening pages.
+
 ## 0.0.1 — first preview
 
 - Save the current layout as a workspace: apps, window positions and sizes, minimized and full-screen
