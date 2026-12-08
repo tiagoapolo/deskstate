@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.0
+
+- Keep a workspace up to date on its own. Turn on **Keep Up to Date** on a workspace, and its layout
+  is saved when a display disconnects, the Mac locks or sleeps, or you log out, restart or shut down.
+  The layout is saved into the workspace made for the displays it was on, so unplugging at your desk
+  saves your desk workspace, and plugging back in restores it.
+- Apps that weren't open keep their saved windows. Browser tabs are saved only for workspaces that
+  keep tabs, and only from browsers DeskState is already allowed to control.
+- Choose which of these moments save in Settings, and undo a workspace's last automatic update from its page.
+
 ## 1.0.0
 
 - Choose whether to save browser tabs when saving or updating a workspace. Without them, a restore

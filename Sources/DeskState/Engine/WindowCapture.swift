@@ -7,6 +7,11 @@ struct WindowCapture {
     let browsers: BrowserBridge
 
     func captureWorkspace(named name: String, includeTabs: Bool) -> Workspace {
+        captureWorkspace(named: name) { includeTabs && BrowserBridge.isSupported($0) }
+    }
+
+    /// Reads tabs only from the browsers `readsTabs` accepts; others are captured like any app.
+    func captureWorkspace(named name: String, readsTabs: (String) -> Bool) -> Workspace {
         let displays = Displays.current()
         let ownBundleID = Bundle.main.bundleIdentifier
 
@@ -29,7 +34,7 @@ struct WindowCapture {
                     )
                 }
 
-            let browserWindows = includeTabs && BrowserBridge.isSupported(bundleID)
+            let browserWindows = BrowserBridge.isSupported(bundleID) && readsTabs(bundleID)
                 ? browsers.captureWindows(bundleID: bundleID, displays: displays)
                 : nil
 

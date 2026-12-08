@@ -121,6 +121,9 @@ public struct Workspace: Codable, Hashable, Sendable, Identifiable {
     /// back on later, but restores skip them, and updating the workspace keeps leaving them out.
     /// Optional so files written before this field existed still decode.
     public var excludedBundleIDs: Set<String>?
+    /// Save the layout automatically when a display disconnects, the Mac locks or sleeps, or the
+    /// user logs out. Optional so files written before this field existed still decode.
+    public var keepUpToDate: Bool?
 
     public init(
         id: UUID = UUID(),
@@ -132,7 +135,8 @@ public struct Workspace: Codable, Hashable, Sendable, Identifiable {
         restoreOnWake: Bool = false,
         restoreOnDisplayChange: Bool = false,
         displayRule: DisplayRule? = nil,
-        excludedBundleIDs: Set<String>? = nil
+        excludedBundleIDs: Set<String>? = nil,
+        keepUpToDate: Bool? = nil
     ) {
         self.displayRule = displayRule
         self.id = id
@@ -144,7 +148,10 @@ public struct Workspace: Codable, Hashable, Sendable, Identifiable {
         self.restoreOnWake = restoreOnWake
         self.restoreOnDisplayChange = restoreOnDisplayChange
         self.excludedBundleIDs = excludedBundleIDs
+        self.keepUpToDate = keepUpToDate
     }
+
+    public var isKeptUpToDate: Bool { keepUpToDate ?? false }
 
     /// This workspace with the apps in `excluded` marked as left out.
     /// Earlier exclusions of apps missing from this capture are kept, so an app that was left

@@ -9,9 +9,19 @@ struct SettingsPage: View {
     }
 
     var body: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: 10) {
             NavBar(title: "Settings") { route = .home }
 
+            ScrollView {
+                content
+            }
+            .scrollIndicators(.never)
+            .scrollBounceBehavior(.basedOnSize)
+        }
+    }
+
+    private var content: some View {
+        VStack(spacing: 14) {
             GlassSection {
                 ToggleRow(title: "Launch at Login", symbol: "power", color: .green, isOn: Binding(
                     get: { model.launchAtLogin },
@@ -28,6 +38,25 @@ struct SettingsPage: View {
                 RowDivider()
                 ActionRow(title: "Show Saved Data", subtitle: "workspaces.json in Finder",
                           symbol: "folder.fill", color: .blue, showsChevron: true) { model.revealDataFolder() }
+            }
+
+            VStack(alignment: .leading, spacing: 6) {
+                SectionLabel("Keep Up to Date")
+                GlassSection {
+                    momentToggle(.displayDisconnected, title: "When a Display Disconnects",
+                                 symbol: "display.trianglebadge.exclamationmark", color: .orange)
+                    RowDivider()
+                    momentToggle(.lockOrSleep, title: "When the Mac Locks or Sleeps",
+                                 symbol: "lock.fill", color: .indigo)
+                    RowDivider()
+                    momentToggle(.logOut, title: "When You Log Out", subtitle: "Also on restart and shut down",
+                                 symbol: "rectangle.portrait.and.arrow.right", color: .red)
+                }
+                Text("For workspaces with Keep Up to Date on. The layout is saved into the one made for the displays it was on.")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 12)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             VStack(alignment: .leading, spacing: 6) {
@@ -56,6 +85,15 @@ struct SettingsPage: View {
                 .font(.system(size: 10))
                 .foregroundStyle(.tertiary)
         }
+        .padding(.bottom, 4)
+    }
+
+    private func momentToggle(_ moment: AppModel.AutoUpdateMoment, title: String, subtitle: String? = nil,
+                              symbol: String, color: Color) -> some View {
+        ToggleRow(title: title, subtitle: subtitle, symbol: symbol, color: color, isOn: Binding(
+            get: { model.autoUpdateMoments.contains(moment) },
+            set: { model.setAutoUpdate(moment, $0) }
+        ))
     }
 }
 
