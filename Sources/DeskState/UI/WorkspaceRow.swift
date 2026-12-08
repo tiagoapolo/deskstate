@@ -1,7 +1,8 @@
 import DeskStateCore
 import SwiftUI
 
-/// One workspace on the home page. Click to restore; ⓘ opens its page.
+/// One workspace on the home page. Click (or ▶) restores everything, the windows button only moves
+/// windows, ⓘ opens its page.
 struct WorkspaceRow: View {
     let model: AppModel
     let workspace: Workspace
@@ -25,7 +26,22 @@ struct WorkspaceRow: View {
             }
             .buttonStyle(RowButtonStyle())
             .disabled(model.isRestoring && !isRestoring)
-            .help("Restore “\(workspace.name)”")
+            .help("Restore “\(workspace.name)”\(shortcutHint)")
+
+            if !isRestoring {
+                HStack(spacing: 6) {
+                    RoundActionButton(symbol: "play.fill", color: workspace.color,
+                                      help: "Restore Everything — open apps and tabs, then move windows") {
+                        model.restore(id, mode: .full)
+                    }
+                    RoundActionButton(symbol: "rectangle.on.rectangle", color: .blue,
+                                      help: "Move Windows Only — leave closed apps closed") {
+                        model.restore(id, mode: .layoutOnly)
+                    }
+                }
+                .disabled(model.isRestoring)
+                .padding(.leading, 4)
+            }
 
             Button(action: showDetails) {
                 Image(systemName: "info.circle")
@@ -53,11 +69,38 @@ struct WorkspaceRow: View {
     private var trailing: some View {
         if isRestoring {
             ProgressView().controlSize(.small)
-        } else if index < 6 {
-            Text("⌃⌘\(index + 1)")
-                .font(.system(size: 11, weight: .medium, design: .rounded))
-                .foregroundStyle(.tertiary)
         }
+    }
+
+    private var shortcutHint: String { index < 6 ? " (⌃⌘\(index + 1))" : "" }
+}
+
+/// A small round, tinted icon button that sits on a row.
+private struct RoundActionButton: View {
+    let symbol: String
+    let color: Color
+    let help: String
+    let action: () -> Void
+
+    @State private var isHovering = false
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(isHovering ? .white : color)
+                .frame(width: 28, height: 28)
+                .background(isHovering ? AnyShapeStyle(color) : AnyShapeStyle(color.opacity(0.15)), in: Circle())
+                .overlay(Circle().strokeBorder(.white.opacity(0.18), lineWidth: 0.5))
+                .contentShape(Circle())
+                .opacity(isEnabled ? 1 : 0.4)
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovering = $0 }
+        .animation(.easeOut(duration: 0.12), value: isHovering)
+        .help(help)
+        .accessibilityLabel(help)
     }
 }
 

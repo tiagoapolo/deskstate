@@ -12,6 +12,8 @@
 - Apps saved together in Split View are restored side by side, each in its half of the display, when
   one of them has left the split. macOS can't put a window back into a full-screen Space, so they
   come back as normal windows. A split that is still intact is left alone.
+- Each workspace on the home page has two buttons: ▶ restores everything (opens apps and tabs, then
+  moves windows), and the windows button only moves the windows of apps that are already open.
 
 ## 1.0.0
 
