@@ -33,6 +33,26 @@ enum SpaceWindows {
         return found
     }
 
+    /// The Spaces a window is on, or `nil` if this macOS doesn't let us ask.
+    static func spaces(of window: CGWindowID) -> Set<Int>? {
+        API.shared?.spaces(of: window)
+    }
+
+    /// The bundle id of the app owning each normal window on `space`.
+    static func owners(onSpace space: Int) -> [String] {
+        guard let api = API.shared,
+              let list = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
+        else { return [] }
+        return list.compactMap { info in
+            guard (info[kCGWindowLayer as String] as? Int) == 0,
+                  let number = info[kCGWindowNumber as String] as? Int,
+                  let pid = info[kCGWindowOwnerPID as String] as? pid_t,
+                  api.spaces(of: CGWindowID(number)).contains(space)
+            else { return nil }
+            return NSRunningApplication(processIdentifier: pid)?.bundleIdentifier
+        }
+    }
+
     /// Ids of `pid`'s normal windows that sit only on Spaces not showing on any display.
     private static func candidates(pid: pid_t, known: Set<CGWindowID>, api: API) -> Set<CGWindowID> {
         guard let list = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else {

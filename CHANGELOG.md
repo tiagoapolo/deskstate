@@ -9,6 +9,9 @@
 - Apps that weren't open keep their saved windows. Browser tabs are saved only for workspaces that
   keep tabs, and only from browsers DeskState is already allowed to control.
 - Choose which of these moments save in Settings, and undo a workspace's last automatic update from its page.
+- Apps saved together in Split View are restored side by side, each in its half of the display, when
+  one of them has left the split. macOS can't put a window back into a full-screen Space, so they
+  come back as normal windows. A split that is still intact is left alone.
 
 ## 1.0.0
 

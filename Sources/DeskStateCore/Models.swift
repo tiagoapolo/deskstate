@@ -48,13 +48,25 @@ public struct WindowState: Codable, Hashable, Sendable {
     public var displayUUID: String?
     public var isMinimized: Bool
     public var isFullScreen: Bool
+    /// Full-screen windows sharing one Split View Space have the same number; `nil` otherwise.
+    /// The numbers only mean something within one saved workspace. Optional so files written
+    /// before this field existed still decode.
+    public var splitViewGroup: Int?
 
-    public init(title: String, frame: CGRect, displayUUID: String?, isMinimized: Bool = false, isFullScreen: Bool = false) {
+    public init(
+        title: String,
+        frame: CGRect,
+        displayUUID: String?,
+        isMinimized: Bool = false,
+        isFullScreen: Bool = false,
+        splitViewGroup: Int? = nil
+    ) {
         self.title = title
         self.frame = frame
         self.displayUUID = displayUUID
         self.isMinimized = isMinimized
         self.isFullScreen = isFullScreen
+        self.splitViewGroup = splitViewGroup
     }
 }
 
