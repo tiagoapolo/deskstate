@@ -3,6 +3,20 @@
     <channel>
         <title>DeskState</title>
         <item>
+            <title>1.3.0</title>
+            <pubDate>Wed, 09 Dec 2026 13:30:33 -0300</pubDate>
+            <link>https://tiagoapolo.github.io/deskstate/</link>
+            <sparkle:version>12</sparkle:version>
+            <sparkle:shortVersionString>1.3.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <description sparkle:format="markdown"><![CDATA[
+- DeskState shows in the Dock and in Command-Tab, so you can switch to it like any other app. Its
+  icon in the menu bar stays. Clicking the Dock icon opens the panel in a window.
+
+]]></description>
+            <enclosure url="https://github.com/tiagoapolo/deskstate/releases/download/v1.3.0/DeskState-1.3.0.zip" length="2951776" type="application/octet-stream" sparkle:edSignature="i7mysRIEpmuQumOQ0mTq3S0HFgNO3ZDocVJKxoyYHpIAEg+YQ1Sdl0PNpznWpH5gs6VOS0tbRfLmfsS3KtiyCw=="/>
+        </item>
+        <item>
             <title>1.2.0</title>
             <pubDate>Wed, 09 Dec 2026 12:49:09 -0300</pubDate>
             <link>https://tiagoapolo.github.io/deskstate/</link>
