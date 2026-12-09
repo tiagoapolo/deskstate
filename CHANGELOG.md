@@ -14,6 +14,9 @@
   come back as normal windows. A split that is still intact is left alone.
 - Each workspace on the home page has two buttons: ▶ restores everything (opens apps and tabs, then
   moves windows), and the windows button only moves the windows of apps that are already open.
+- Opening DeskState from Finder or Applications, even while it's already running, shows its panel in
+  a window, with a tip the first time pointing to the desk icon in the menu bar. Launching at login
+  still starts quietly in the menu bar.
 
 ## 1.0.0
 
