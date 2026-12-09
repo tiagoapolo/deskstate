@@ -1,0 +1,25 @@
+<?xml version="1.0" standalone="yes"?>
+<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
+    <channel>
+        <title>DeskState</title>
+        <item>
+            <title>1.2.0</title>
+            <pubDate>Wed, 09 Dec 2026 12:49:09 -0300</pubDate>
+            <link>https://tiagoapolo.github.io/deskstate/</link>
+            <sparkle:version>10</sparkle:version>
+            <sparkle:shortVersionString>1.2.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <description sparkle:format="markdown"><![CDATA[
+- DeskState updates itself. It checks for a new version once a day and, when there is one, shows it
+  at the top of the panel; **Update** shows what's new and installs it. Your workspaces and
+  permissions stay as they are.
+- Settings › Updates: check now, turn off the daily check, or download updates in the background
+  and install them when DeskState quits.
+- Updates are downloaded from the project's GitHub releases, signed with the project's key and
+  notarized by Apple. Coming from 1.1.0 or earlier, download this version once by hand.
+
+]]></description>
+            <enclosure url="https://github.com/tiagoapolo/deskstate/releases/download/v1.2.0/DeskState-1.2.0.zip" length="2951689" type="application/octet-stream" sparkle:edSignature="8rDyOSPvudmdKAHYUjINHaFAmt0DcpC43+EPxb4tHu3LYwgqt/nhl/je00q6lP6U2qsD5jon9mHzBJOrKU3QCw=="/>
+        </item>
+    </channel>
+</rss>
