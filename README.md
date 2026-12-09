@@ -29,7 +29,8 @@ Works alongside Rectangle, Magnet and macOS tiling.
 - **Keep up to date**: saves on its own when a monitor disconnects, you lock the Mac or log out.
 - **Hotkeys**: <kbd>⌃⌘1</kbd> – <kbd>⌃⌘6</kbd>.
 - **Links**: `deskstate://` for Raycast, Alfred, Shortcuts.
-- **Private**: no account, no network, no telemetry.
+- **Updates**: installs new versions from the menu bar, signed and notarized.
+- **Private**: no account, no telemetry. The only network request is a daily update check, which you can turn off.
 
 ## Install
 
@@ -38,7 +39,8 @@ Works alongside Rectangle, Magnet and macOS tiling.
 3. Open DeskState from Applications. You can return to the panel from Finder or the desk icon in the menu bar.
 4. Allow **Accessibility** when asked.
 
-Requires macOS 14 Sonoma or later.
+Requires macOS 14 Sonoma or later. From 1.2.0 on, DeskState updates itself: it checks once a day
+and asks before installing. Settings › Updates turns that off or installs updates automatically.
 
 <details>
 <summary>Permissions</summary>
@@ -98,9 +100,9 @@ Found a bug or have an idea? [Open an issue](../../issues).
 | --- | --- |
 | `Sources/DeskStateCore` | Tested core logic: model, display mapping, window matching, storage |
 | `Sources/DeskState/Engine` | Reads windows, restores them, handles browser tabs |
-| `Sources/DeskState/System` | Hotkeys, wake and display triggers, Spaces |
+| `Sources/DeskState/System` | Hotkeys, wake and display triggers, Spaces, updates (Sparkle) |
 | `Sources/DeskState/UI` | SwiftUI menu bar panel |
-| `docs/` | Website (GitHub Pages) |
+| `docs/` | Website (GitHub Pages) and `appcast.xml`, the update feed |
 
 </details>
 

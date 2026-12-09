@@ -124,6 +124,8 @@ private struct HomePage: View {
 
             if !model.isTrusted {
                 PermissionBanner(model: model)
+            } else if let version = Updater.shared.pendingVersion {
+                UpdateBanner(version: version)
             }
 
             saveArea
@@ -157,6 +159,7 @@ private struct HomePage: View {
         .animation(.smooth(duration: 0.25), value: model.status)
         .animation(.smooth(duration: 0.25), value: model.canUndo)
         .animation(.smooth(duration: 0.25), value: model.isTrusted)
+        .animation(.smooth(duration: 0.25), value: Updater.shared.pendingVersion)
     }
 
     private var header: some View {
@@ -249,6 +252,29 @@ private struct PermissionBanner: View {
         }
         .padding(10)
         .glassSurface(in: RoundedRectangle(cornerRadius: 16, style: .continuous), tint: .orange.opacity(0.10))
+    }
+}
+
+private struct UpdateBanner: View {
+    let version: String
+
+    var body: some View {
+        HStack(spacing: 10) {
+            IconTile(symbol: "arrow.down.circle.fill", color: .blue, size: 30)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("DeskState \(version) is available")
+                    .font(.system(size: 13, weight: .semibold))
+                Text("Your workspaces stay as they are.")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 4)
+            Button("Update") { Updater.shared.checkForUpdates() }
+                .glassButtonStyle(prominent: true)
+        }
+        .padding(10)
+        .glassSurface(in: RoundedRectangle(cornerRadius: 16, style: .continuous), tint: .blue.opacity(0.10))
+        .transition(.opacity.combined(with: .move(edge: .top)))
     }
 }
 

@@ -34,6 +34,11 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN_DIR/DeskState" "$APP/Contents/MacOS/DeskState"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+# Sparkle, for in-app updates. ditto keeps the framework's symlinks.
+mkdir -p "$APP/Contents/Frameworks"
+ditto "$BIN_DIR/Sparkle.framework" "$APP/Contents/Frameworks/Sparkle.framework"
+rm -rf "$APP/Contents/Frameworks/Sparkle.framework/"{Headers,PrivateHeaders,Modules} \
+  "$APP/Contents/Frameworks/Sparkle.framework/Versions/B/"{Headers,PrivateHeaders,Modules}
 
 VERSION="$(tr -d '[:space:]' < VERSION)"
 BUILD_NUMBER="${BUILD_NUMBER:-$(git rev-list --count HEAD 2>/dev/null || echo 1)}"
@@ -54,12 +59,20 @@ fi
 
 # Notarization needs a secure timestamp; local builds skip it so they work offline.
 TIMESTAMP="--timestamp=none"
-if [[ "$IDENTITY" == Developer\ ID* ]]; then
+# The identity may be given by name or by its SHA-1 hash.
+if security find-identity -v -p codesigning 2>/dev/null | grep -F -- "$IDENTITY" | grep -q '"Developer ID'; then
   TIMESTAMP="--timestamp"
 fi
 
-codesign --force --options runtime "$TIMESTAMP" \
-  --entitlements Resources/DeskState.entitlements \
-  --sign "$IDENTITY" "$APP"
+# Inside out, as Sparkle documents: its helpers, then the framework, then the app. --deep would
+# drop the entitlements of Sparkle's Downloader service.
+SPARKLE="$APP/Contents/Frameworks/Sparkle.framework"
+sign() { codesign --force --options runtime "$TIMESTAMP" --sign "$IDENTITY" "$@"; }
+sign "$SPARKLE/Versions/B/XPCServices/Installer.xpc"
+sign --preserve-metadata=entitlements "$SPARKLE/Versions/B/XPCServices/Downloader.xpc"
+sign "$SPARKLE/Versions/B/Autoupdate"
+sign "$SPARKLE/Versions/B/Updater.app"
+sign "$SPARKLE"
+sign --entitlements Resources/DeskState.entitlements "$APP"
 
 echo "✓ Built $APP"

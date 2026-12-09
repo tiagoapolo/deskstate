@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.2.0
+
+- DeskState updates itself. It checks for a new version once a day and, when there is one, shows it
+  at the top of the panel; **Update** shows what's new and installs it. Your workspaces and
+  permissions stay as they are.
+- Settings › Updates: check now, turn off the daily check, or download updates in the background
+  and install them when DeskState quits.
+- Updates are downloaded from the project's GitHub releases, signed with the project's key and
+  notarized by Apple. Coming from 1.1.0 or earlier, download this version once by hand.
+
 ## 1.1.0
 
 - Keep a workspace up to date on its own. Turn on **Keep Up to Date** on a workspace, and its layout
