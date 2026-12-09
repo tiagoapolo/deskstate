@@ -22,6 +22,26 @@ final class BrowserBridge {
 
     static func isSupported(_ bundleID: String) -> Bool { families[bundleID] != nil }
 
+    /// Whether the user already allowed DeskState to control this running browser. Never asks.
+    static func isAllowedWithoutAsking(_ bundleID: String) -> Bool {
+        guard isSupported(bundleID) else { return false }
+        let target = NSAppleEventDescriptor(bundleIdentifier: bundleID)
+        guard let desc = target.aeDesc else { return false }
+        return AEDeterminePermissionToAutomateTarget(desc, typeWildCard, typeWildCard, false) == noErr
+    }
+
+    /// The last choice made on the save page, for workspaces that haven't got a browser yet.
+    static let saveTabsDefaultsKey = "saveBrowserTabs"
+
+    /// Whether `workspace` keeps browser tabs: what it did last time it had a browser, otherwise
+    /// the last choice made on the save page.
+    static func savesTabs(_ workspace: Workspace?) -> Bool {
+        if let browser = workspace?.apps.first(where: { isSupported($0.bundleID) }) {
+            return browser.browserWindows != nil
+        }
+        return UserDefaults.standard.object(forKey: saveTabsDefaultsKey) as? Bool ?? true
+    }
+
     struct LiveWindow {
         let id: Int
         let urls: [String]

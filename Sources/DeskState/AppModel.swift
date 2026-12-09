@@ -10,6 +10,21 @@ import ServiceManagement
 final class AppModel {
     static let shared = AppModel()
 
+    /// When workspaces kept up to date are saved. Each can be switched off in Settings.
+    enum AutoUpdateMoment: String, CaseIterable {
+        case displayDisconnected, lockOrSleep, logOut
+
+        init(_ reason: AutoUpdate.Reason) {
+            switch reason {
+            case .displayDisconnected: self = .displayDisconnected
+            case .locked, .sleep: self = .lockOrSleep
+            case .powerOff: self = .logOut
+            }
+        }
+
+        var defaultsKey: String { "autoUpdate." + rawValue }
+    }
+
     struct Status: Equatable {
         var text: String
         var isError = false
@@ -23,6 +38,11 @@ final class AppModel {
     private(set) var displayCount = 1
     private(set) var launchAtLogin = SMAppService.mainApp.status == .enabled
     private(set) var status: Status?
+    private(set) var autoUpdateMoments = Set(AutoUpdateMoment.allCases.filter {
+        UserDefaults.standard.object(forKey: $0.defaultsKey) as? Bool ?? true
+    })
+    /// Each workspace as it was before its last automatic update, to undo it.
+    private(set) var autoUpdateBackups: [UUID: AutoUpdateBackup] = [:]
 
     var isRestoring: Bool { restoringID != nil }
 
@@ -31,6 +51,8 @@ final class AppModel {
     @ObservationIgnored private let capture: WindowCapture
     @ObservationIgnored private let engine: RestoreEngine
     @ObservationIgnored private let triggers = TriggerMonitor()
+    @ObservationIgnored private let snapshotter: LayoutSnapshotter
+    @ObservationIgnored private var lastRestoredID: UUID?
     @ObservationIgnored private var undoSnapshot: Workspace?
     @ObservationIgnored private var statusTask: Task<Void, Never>?
     @ObservationIgnored private var trustTask: Task<Void, Never>?
@@ -40,6 +62,7 @@ final class AppModel {
         browsers = BrowserBridge()
         capture = WindowCapture(browsers: browsers)
         engine = RestoreEngine(browsers: browsers)
+        snapshotter = LayoutSnapshotter(capture: capture)
     }
 
     func start() {
@@ -49,9 +72,20 @@ final class AppModel {
             log.error("Could not load workspaces: \(error, privacy: .public)")
             show("Couldn’t read saved workspaces", isError: true)
         }
+        do {
+            let backups = try store.loadBackups()
+            autoUpdateBackups = Dictionary(backups.map { ($0.workspace.id, $0) }) { _, latest in latest }
+        } catch {
+            log.error("Could not load auto-update backups: \(error, privacy: .public)")
+        }
         displayCount = Displays.current().count
         registerHotKeys()
-        triggers.start { [weak self] fired in self?.handleTriggers(fired) }
+        triggers.start(TriggerMonitor.Handlers(
+            restore: { [weak self] fired in self?.handleTriggers(fired) },
+            save: { [weak self] reason, before in self?.autoUpdate(reason, before: before) },
+            displaysWillChange: { [weak self] in self?.snapshotter.displaysWillChange() }
+        ))
+        updateSnapshotter()
         if !isTrusted { watchTrust() }
     }
 
@@ -137,6 +171,7 @@ final class AppModel {
             workspace.restoreOnWake = old.restoreOnWake
             workspace.restoreOnDisplayChange = old.restoreOnDisplayChange
             workspace.displayRule = old.displayRule
+            workspace.keepUpToDate = old.keepUpToDate
         }
         // A new rule records the monitors and lid exactly as they are now; an edited one is kept.
         if workspace.displayRule == nil, captured.hasExternalDisplay {
@@ -151,6 +186,8 @@ final class AppModel {
         }
         let released = workspace.restoreOnDisplayChange ? releaseDisplayTrigger(keeping: workspace.id) : []
         persist()
+        // Undoing an automatic update now would throw away this save.
+        dropAutoUpdateBackup(workspace.id)
 
         var detail = "\(Workspace.plural(workspace.includedApps.count, "app")), \(Workspace.plural(workspace.windowCount, "window"))"
         if workspace.tabCount > 0 { detail += ", \(Workspace.plural(workspace.tabCount, "tab"))" }
@@ -226,6 +263,7 @@ final class AppModel {
         guard let index = workspaces.firstIndex(where: { $0.id == id }) else { return }
         let removed = workspaces.remove(at: index)
         persist()
+        dropAutoUpdateBackup(id)
         show("Deleted “\(removed.name)”")
     }
 
@@ -311,11 +349,14 @@ final class AppModel {
         guard restoringID == nil, requireTrust() else { return }
         if takeSnapshot {
             undoSnapshot = capture.captureWorkspace(named: "Before \(workspace.name)", includeTabs: false)
+            lastRestoredID = workspace.id
         }
         restoringID = workspace.id
+        snapshotter.pause()
         Task {
             let report = await engine.restore(workspace, mode: mode)
             restoringID = nil
+            snapshotter.resume()
             canUndo = undoSnapshot != nil
             show(message ?? report.summary(for: workspace.name, mode: mode), isError: !report.failedApps.isEmpty)
         }
@@ -346,6 +387,90 @@ final class AppModel {
         log.info("Auto-restoring \(workspace.name, privacy: .public) after \(String(describing: fired), privacy: .public)")
         // Automatic restores only move windows; they never launch apps the user may have quit on purpose.
         run(workspace, mode: .layoutOnly, takeSnapshot: true)
+    }
+
+    // MARK: Keeping workspaces up to date
+
+    func setKeepUpToDate(_ id: UUID, _ on: Bool) {
+        guard let index = workspaces.firstIndex(where: { $0.id == id }) else { return }
+        workspaces[index].keepUpToDate = on ? true : nil
+        persist()
+    }
+
+    func setAutoUpdate(_ moment: AutoUpdateMoment, _ on: Bool) {
+        if on { autoUpdateMoments.insert(moment) } else { autoUpdateMoments.remove(moment) }
+        UserDefaults.standard.set(on, forKey: moment.defaultsKey)
+        updateSnapshotter()
+    }
+
+    /// Puts back the windows a workspace had before its last automatic update. Its name, triggers
+    /// and chosen apps stay as they are now.
+    func undoAutoUpdate(_ id: UUID) {
+        guard let backup = autoUpdateBackups[id], let index = workspaces.firstIndex(where: { $0.id == id }) else { return }
+        workspaces[index].apps = backup.workspace.apps
+        workspaces[index].displays = backup.workspace.displays
+        workspaces[index].updatedAt = Date()
+        persist()
+        dropAutoUpdateBackup(id)
+        show("Undid the automatic update of “\(workspaces[index].name)”")
+    }
+
+    /// Runs the snapshotter only while some workspace is kept up to date.
+    private func updateSnapshotter() {
+        let kept = workspaces.filter(\.isKeptUpToDate)
+        var isDemo = false
+        #if DEBUG
+        isDemo = self.isDemo
+        #endif
+        guard !kept.isEmpty, !autoUpdateMoments.isEmpty, !isDemo else {
+            snapshotter.stop()
+            return
+        }
+        snapshotter.readsTabs = kept.contains { BrowserBridge.savesTabs($0) }
+        snapshotter.start()
+    }
+
+    private func autoUpdate(_ reason: AutoUpdate.Reason, before displays: [DisplayInfo]) {
+        guard autoUpdateMoments.contains(AutoUpdateMoment(reason)), snapshotter.isRunning, restoringID == nil else { return }
+        // Locking and sleep leave windows where they are, so they can be read once more. A display
+        // that's gone has already taken its windows with it, and logging out closes apps: use the copy.
+        let snapshot = switch reason {
+        case .locked, .sleep: snapshotter.freshSnapshot(for: displays)
+        case .displayDisconnected, .powerOff: snapshotter.snapshot(for: displays)
+        }
+        guard let snapshot else {
+            log.info("No layout copy to save (\(reason.rawValue, privacy: .public))")
+            return
+        }
+        guard let target = AutoUpdate.target(in: workspaces, for: snapshot.displays, lastRestored: lastRestoredID),
+              AutoUpdate.hasContent(snapshot, for: target),
+              let index = workspaces.firstIndex(where: { $0.id == target.id })
+        else { return }
+
+        let updated = AutoUpdate.merge(snapshot, into: target, includeTabs: BrowserBridge.savesTabs(target))
+        guard updated != target else { return }
+        workspaces[index] = updated
+        persist()
+        autoUpdateBackups[target.id] = AutoUpdateBackup(workspace: target, updatedAt: Date(), reason: reason)
+        persistBackups()
+        log.info("Auto-updated \(target.name, privacy: .public) (\(reason.rawValue, privacy: .public))")
+        show("Updated “\(target.name)” · \(reason.label)")
+    }
+
+    private func dropAutoUpdateBackup(_ id: UUID) {
+        guard autoUpdateBackups.removeValue(forKey: id) != nil else { return }
+        persistBackups()
+    }
+
+    private func persistBackups() {
+        #if DEBUG
+        if isDemo { return }
+        #endif
+        do {
+            try store.saveBackups(Array(autoUpdateBackups.values))
+        } catch {
+            log.error("Could not save auto-update backups: \(error, privacy: .public)")
+        }
     }
 
     // MARK: URL scheme
@@ -422,13 +547,18 @@ final class AppModel {
                       apps: [app("Zoom", windows: 1), app("Notes", windows: 1), app("Calendar", windows: 1)],
                       restoreOnWake: true),
         ]
+        workspaces[0].keepUpToDate = true
+        autoUpdateBackups[workspaces[0].id] = AutoUpdateBackup(
+            workspace: workspaces[0], updatedAt: Date().addingTimeInterval(-600), reason: .displayDisconnected)
         registerHotKeys()
+        updateSnapshotter()
     }
     #endif
 
     // MARK: Helpers
 
     private func persist() {
+        updateSnapshotter()
         #if DEBUG
         if isDemo {
             registerHotKeys()

@@ -32,6 +32,7 @@ final class RestoreEngine {
         var report = Report()
         let mapper = DisplayMapper(saved: workspace.displays, current: Displays.current())
         let apps = workspace.includedApps.filter { $0.bundleID != Bundle.main.bundleIdentifier }
+        let splitView = SplitView.members(of: workspace)
 
         // Launch everything missing at once, so slow apps start in parallel.
         var launched: Set<String> = []
@@ -56,8 +57,13 @@ final class RestoreEngine {
                let result = restoreBrowser(app.bundleID, saved: saved, mapper: mapper, openMissing: mode == .full) {
                 report.windowsMoved += result.moved
                 report.browserWindowsOpened += result.opened
+                // AppleScript can't take a window out of full screen; Split View windows go through Accessibility.
+                var splitOnly = app
+                splitOnly.windows = app.windows.filter { $0.splitViewGroup != nil }
+                await restoreWindows(splitOnly, running: running, mapper: mapper, splitView: splitView, waitForWindows: false)
             } else {
-                report.windowsMoved += await restoreWindows(app, running: running, mapper: mapper, waitForWindows: justLaunched)
+                report.windowsMoved += await restoreWindows(app, running: running, mapper: mapper, splitView: splitView,
+                                                            waitForWindows: justLaunched)
             }
 
             if app.isHidden {
@@ -100,10 +106,12 @@ final class RestoreEngine {
 
     // MARK: Windows
 
+    @discardableResult
     private func restoreWindows(
         _ app: AppState,
         running: NSRunningApplication,
         mapper: DisplayMapper,
+        splitView: [Int: [String]],
         waitForWindows: Bool
     ) async -> Int {
         guard !app.windows.isEmpty else { return 0 }
@@ -132,14 +140,19 @@ final class RestoreEngine {
         let enhancedUI = axApp.bool("AXEnhancedUserInterface") == true
         if enhancedUI { axApp.setBool("AXEnhancedUserInterface", false) }
         for pair in pairs {
-            await apply(app.windows[pair.saved], to: windows[pair.current], mapper: mapper)
+            await apply(app.windows[pair.saved], to: windows[pair.current], mapper: mapper, splitView: splitView)
         }
         if enhancedUI { axApp.setBool("AXEnhancedUserInterface", true) }
         return pairs.count
     }
 
-    private func apply(_ saved: WindowState, to window: AXWindow, mapper: DisplayMapper) async {
+    private func apply(_ saved: WindowState, to window: AXWindow, mapper: DisplayMapper, splitView: [Int: [String]]) async {
         let target = mapper.map(saved.frame, from: saved.displayUUID)
+
+        if let group = saved.splitViewGroup, let members = splitView[group] {
+            await applySplitView(saved, members: members, to: window, target: target)
+            return
+        }
 
         if window.isFullScreen {
             let targetDisplay = mapper.targetDisplay(forSaved: saved.displayUUID)
@@ -163,6 +176,26 @@ final class RestoreEngine {
         } else if saved.isMinimized, !window.isMinimized {
             window.setMinimized(true)
         }
+    }
+
+    /// A window saved in Split View. If its apps still share a full-screen Space it's left alone.
+    /// Otherwise the split can't be rebuilt (macOS can't put a window into an existing Space), so
+    /// the window leaves full screen and takes its half of the display, next to its partner.
+    private func applySplitView(_ saved: WindowState, members: [String], to window: AXWindow, target: CGRect) async {
+        if window.isFullScreen, let id = window.windowID, let spaces = SpaceWindows.spaces(of: id),
+           spaces.count == 1, let space = spaces.first,
+           SplitView.holds(SpaceWindows.owners(onSpace: space), members: members) {
+            return
+        }
+        if window.isFullScreen {
+            window.setFullScreen(false)
+            try? await Task.sleep(for: .milliseconds(900)) // Let the exit animation finish.
+        }
+        if window.isMinimized {
+            window.setMinimized(false)
+            try? await Task.sleep(for: .milliseconds(300))
+        }
+        window.setFrame(target)
     }
 
     // MARK: Browsers

@@ -48,13 +48,25 @@ public struct WindowState: Codable, Hashable, Sendable {
     public var displayUUID: String?
     public var isMinimized: Bool
     public var isFullScreen: Bool
+    /// Full-screen windows sharing one Split View Space have the same number; `nil` otherwise.
+    /// The numbers only mean something within one saved workspace. Optional so files written
+    /// before this field existed still decode.
+    public var splitViewGroup: Int?
 
-    public init(title: String, frame: CGRect, displayUUID: String?, isMinimized: Bool = false, isFullScreen: Bool = false) {
+    public init(
+        title: String,
+        frame: CGRect,
+        displayUUID: String?,
+        isMinimized: Bool = false,
+        isFullScreen: Bool = false,
+        splitViewGroup: Int? = nil
+    ) {
         self.title = title
         self.frame = frame
         self.displayUUID = displayUUID
         self.isMinimized = isMinimized
         self.isFullScreen = isFullScreen
+        self.splitViewGroup = splitViewGroup
     }
 }
 
@@ -121,6 +133,9 @@ public struct Workspace: Codable, Hashable, Sendable, Identifiable {
     /// back on later, but restores skip them, and updating the workspace keeps leaving them out.
     /// Optional so files written before this field existed still decode.
     public var excludedBundleIDs: Set<String>?
+    /// Save the layout automatically when a display disconnects, the Mac locks or sleeps, or the
+    /// user logs out. Optional so files written before this field existed still decode.
+    public var keepUpToDate: Bool?
 
     public init(
         id: UUID = UUID(),
@@ -132,7 +147,8 @@ public struct Workspace: Codable, Hashable, Sendable, Identifiable {
         restoreOnWake: Bool = false,
         restoreOnDisplayChange: Bool = false,
         displayRule: DisplayRule? = nil,
-        excludedBundleIDs: Set<String>? = nil
+        excludedBundleIDs: Set<String>? = nil,
+        keepUpToDate: Bool? = nil
     ) {
         self.displayRule = displayRule
         self.id = id
@@ -144,7 +160,10 @@ public struct Workspace: Codable, Hashable, Sendable, Identifiable {
         self.restoreOnWake = restoreOnWake
         self.restoreOnDisplayChange = restoreOnDisplayChange
         self.excludedBundleIDs = excludedBundleIDs
+        self.keepUpToDate = keepUpToDate
     }
+
+    public var isKeptUpToDate: Bool { keepUpToDate ?? false }
 
     /// This workspace with the apps in `excluded` marked as left out.
     /// Earlier exclusions of apps missing from this capture are kept, so an app that was left

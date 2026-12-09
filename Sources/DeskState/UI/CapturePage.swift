@@ -17,8 +17,6 @@ struct CapturePage: View {
     @State private var saveTabs: Bool
 
     /// The last choice on this page, used for new workspaces.
-    private static let saveTabsKey = "saveBrowserTabs"
-
     init(model: AppModel, existing: Workspace?, route: Binding<PanelView.Route>) {
         self.model = model
         self.existing = existing
@@ -26,10 +24,7 @@ struct CapturePage: View {
         _name = State(initialValue: existing?.name ?? model.suggestedName)
         _excluded = State(initialValue: existing?.excludedBundleIDs ?? [])
         _restoreOnDisplayChange = State(initialValue: existing?.restoreOnDisplayChange ?? false)
-        // An update keeps what the workspace did last time it had a browser; otherwise the last choice.
-        let savedBrowser = existing?.apps.first { BrowserBridge.isSupported($0.bundleID) }
-        _saveTabs = State(initialValue: savedBrowser.map { $0.browserWindows != nil }
-            ?? (UserDefaults.standard.object(forKey: Self.saveTabsKey) as? Bool ?? true))
+        _saveTabs = State(initialValue: BrowserBridge.savesTabs(existing))
     }
 
     var body: some View {
@@ -257,7 +252,7 @@ struct CapturePage: View {
                   restoreOnDisplayChange: captured.hasExternalDisplay ? restoreOnDisplayChange : nil
               )
         else { return }
-        UserDefaults.standard.set(saveTabs, forKey: Self.saveTabsKey)
+        UserDefaults.standard.set(saveTabs, forKey: BrowserBridge.saveTabsDefaultsKey)
         route = existing == nil ? .home : .workspace(id)
     }
 

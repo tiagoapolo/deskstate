@@ -69,6 +69,23 @@ struct WorkspaceDetailPage: View {
                 }
             }
 
+            VStack(alignment: .leading, spacing: 6) {
+                SectionLabel("Save Automatically")
+                GlassSection {
+                    ToggleRow(title: "Keep Up to Date", subtitle: keepUpToDateSubtitle,
+                              symbol: "arrow.triangle.2.circlepath", color: .mint, isOn: Binding(
+                                  get: { workspace.isKeptUpToDate },
+                                  set: { model.setKeepUpToDate(id, $0) }
+                              ))
+                    if let backup = model.autoUpdateBackups[id] {
+                        RowDivider()
+                        ActionRow(title: "Undo Last Update",
+                                  subtitle: "Updated \(backup.updatedAt.formatted(.relative(presentation: .named))) · \(backup.reason.label)",
+                                  symbol: "arrow.uturn.backward", color: .gray) { model.undoAutoUpdate(id) }
+                    }
+                }
+            }
+
             GlassSection {
                 ActionRow(title: "Choose Apps", subtitle: appsSubtitle,
                           symbol: "square.stack.3d.up.fill", color: .pink, showsChevron: true) {
@@ -129,6 +146,19 @@ struct WorkspaceDetailPage: View {
     private var displayRuleSubtitle: String {
         guard workspace.restoreOnDisplayChange else { return "Off" }
         return workspace.displayRule?.summary ?? "The displays it was saved with"
+    }
+
+    private var keepUpToDateSubtitle: String {
+        let moments = AppModel.AutoUpdateMoment.allCases.filter(model.autoUpdateMoments.contains).flatMap { moment in
+            switch moment {
+            case .displayDisconnected: ["display disconnect"]
+            case .lockOrSleep: ["lock", "sleep"]
+            case .logOut: ["log out"]
+            }
+        }
+        guard let last = moments.last else { return "Turned off in Settings" }
+        let list = moments.count == 1 ? last : moments.dropLast().joined(separator: ", ") + " and " + last
+        return "Saves the layout on " + list
     }
 
     private func commitName() {

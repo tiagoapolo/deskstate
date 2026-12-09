@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.1.0
+
+- Keep a workspace up to date on its own. Turn on **Keep Up to Date** on a workspace, and its layout
+  is saved when a display disconnects, the Mac locks or sleeps, or you log out, restart or shut down.
+  The layout is saved into the workspace made for the displays it was on, so unplugging at your desk
+  saves your desk workspace, and plugging back in restores it.
+- Apps that weren't open keep their saved windows. Browser tabs are saved only for workspaces that
+  keep tabs, and only from browsers DeskState is already allowed to control.
+- Choose which of these moments save in Settings, and undo a workspace's last automatic update from its page.
+- Apps saved together in Split View are restored side by side, each in its half of the display, when
+  one of them has left the split. macOS can't put a window back into a full-screen Space, so they
+  come back as normal windows. A split that is still intact is left alone.
+- Each workspace on the home page has two buttons: ▶ restores everything (opens apps and tabs, then
+  moves windows), and the windows button only moves the windows of apps that are already open.
+
 ## 1.0.0
 
 - Choose whether to save browser tabs when saving or updating a workspace. Without them, a restore

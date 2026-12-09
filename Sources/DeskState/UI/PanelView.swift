@@ -206,7 +206,7 @@ private struct HomePage: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 6) {
                     GlassSection { rows }
-                    Text("Click a workspace to restore it. Use ⓘ for more options.")
+                    Text("▶ Restore everything  ·  ⧉ Move windows only")
                         .font(.system(size: 10))
                         .foregroundStyle(.tertiary)
                         .padding(.leading, 12)

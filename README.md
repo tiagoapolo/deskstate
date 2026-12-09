@@ -26,6 +26,7 @@ Works alongside Rectangle, Magnet and macOS tiling.
 - **Displays**: windows from a missing monitor move to the ones you have.
 - **Every Space**: full-screen and minimized windows too.
 - **Auto-restore**: on wake, or when your monitors connect.
+- **Keep up to date**: saves on its own when a monitor disconnects, you lock the Mac or log out.
 - **Hotkeys**: <kbd>⌃⌘1</kbd> – <kbd>⌃⌘6</kbd>.
 - **Links**: `deskstate://` for Raycast, Alfred, Shortcuts.
 - **Private**: no account, no network, no telemetry.
