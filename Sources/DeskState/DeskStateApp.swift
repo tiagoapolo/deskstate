@@ -35,6 +35,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // LSUIElement in Info.plist already hides the Dock icon; this covers `swift run`.
         NSApp.setActivationPolicy(.accessory)
         AppModel.shared.start()
+        Updater.shared.start()
         #if DEBUG
         if CommandLine.arguments.contains("--demo") { AppModel.shared.loadDemoWorkspaces() }
         if CommandLine.arguments.contains("--preview") {

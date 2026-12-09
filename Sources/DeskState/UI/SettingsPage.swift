@@ -3,10 +3,7 @@ import SwiftUI
 struct SettingsPage: View {
     let model: AppModel
     @Binding var route: PanelView.Route
-
-    private var version: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
-    }
+    private let updater = Updater.shared
 
     var body: some View {
         VStack(spacing: 10) {
@@ -59,6 +56,8 @@ struct SettingsPage: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
+            updates
+
             VStack(alignment: .leading, spacing: 6) {
                 SectionLabel("Shortcuts")
                 GlassSection {
@@ -81,11 +80,48 @@ struct SettingsPage: View {
             .controlSize(.large)
             .keyboardShortcut("q")
 
-            Text("DeskState \(version) · Open source, MIT License")
+            Text("DeskState \(updater.version) · Open source, MIT License")
                 .font(.system(size: 10))
                 .foregroundStyle(.tertiary)
         }
         .padding(.bottom, 4)
+    }
+
+    private var updates: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            SectionLabel("Updates")
+            GlassSection {
+                ActionRow(
+                    title: "Check for Updates",
+                    subtitle: updateStatus,
+                    symbol: updater.pendingVersion == nil ? "arrow.triangle.2.circlepath" : "arrow.down.circle.fill",
+                    color: .blue,
+                    showsChevron: true
+                ) { updater.checkForUpdates() }
+                .disabled(!updater.isAvailable || !updater.canCheck)
+                RowDivider()
+                ToggleRow(title: "Check Automatically", subtitle: "Once a day",
+                          symbol: "clock.fill", color: .gray, isOn: Binding(
+                    get: { updater.checksAutomatically },
+                    set: { updater.checksAutomatically = $0 }
+                ))
+                .disabled(!updater.isAvailable)
+                RowDivider()
+                ToggleRow(title: "Install Automatically", subtitle: "Downloads in the background, installs when DeskState quits",
+                          symbol: "square.and.arrow.down.fill", color: .green, isOn: Binding(
+                    get: { updater.installsAutomatically },
+                    set: { updater.installsAutomatically = $0 }
+                ))
+                .disabled(!updater.isAvailable || !updater.checksAutomatically)
+            }
+        }
+    }
+
+    private var updateStatus: String {
+        if !updater.isAvailable { return "Not available in development builds" }
+        if let pending = updater.pendingVersion { return "Version \(pending) is ready to install" }
+        guard let lastCheck = updater.lastCheck else { return "Version \(updater.version)" }
+        return "Version \(updater.version) · Checked \(lastCheck.formatted(.relative(presentation: .named)))"
     }
 
     private func momentToggle(_ moment: AppModel.AutoUpdateMoment, title: String, subtitle: String? = nil,
