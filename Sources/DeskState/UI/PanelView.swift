@@ -1,8 +1,9 @@
 import SwiftUI
 
-/// The window that drops down from the menu bar icon: a home page plus pushed pages.
+/// The home page and its pushed pages, shared by the menu bar and the standalone window.
 struct PanelView: View {
     let model: AppModel
+    var showsMenuBarTip = false
 
     enum Route: Hashable {
         case home
@@ -41,7 +42,7 @@ struct PanelView: View {
         ZStack(alignment: .top) {
             switch route {
             case .home:
-                HomePage(model: model, route: navigation)
+                HomePage(model: model, route: navigation, showsMenuBarTip: showsMenuBarTip)
                     .transition(slide)
             case let .workspace(id):
                 if let workspace = model.workspaces.first(where: { $0.id == id }) {
@@ -108,10 +109,18 @@ struct PanelView: View {
 private struct HomePage: View {
     let model: AppModel
     @Binding var route: PanelView.Route
+    let showsMenuBarTip: Bool
 
     var body: some View {
         VStack(spacing: 14) {
             header
+
+            if showsMenuBarTip {
+                Text("Click the desk icon in the menu bar to open DeskState. If the bar is full, you can always open DeskState from Finder.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
 
             if !model.isTrusted {
                 PermissionBanner(model: model)
