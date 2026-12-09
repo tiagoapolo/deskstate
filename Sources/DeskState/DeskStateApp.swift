@@ -19,6 +19,8 @@ struct DeskStateApp: App {
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var panelWindow: NSWindow?
+
     func applicationWillFinishLaunching(_ notification: Notification) {
         // deskstate:// links. Registered this early so a link that launched the app is not missed.
         NSAppleEventManager.shared().setEventHandler(
@@ -35,8 +37,46 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         AppModel.shared.start()
         #if DEBUG
         if CommandLine.arguments.contains("--demo") { AppModel.shared.loadDemoWorkspaces() }
-        if CommandLine.arguments.contains("--preview") { showPreviewWindow() }
+        if CommandLine.arguments.contains("--preview") {
+            showPreviewWindow()
+            return
+        }
         #endif
+
+        // A login item or a deskstate:// command should run without taking focus.
+        let event = NSAppleEventManager.shared().currentAppleEvent
+        if event?.eventID == kAEOpenApplication,
+           event?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue != keyAELaunchedAsLogInItem {
+            // Present after AppKit finishes launching the menu bar scene.
+            DispatchQueue.main.async { self.showPanelWindow() }
+        }
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        showPanelWindow()
+        return false
+    }
+
+    private func showPanelWindow() {
+        let window: NSWindow
+        if let panelWindow, panelWindow.isVisible || panelWindow.isMiniaturized {
+            window = panelWindow
+            if window.isMiniaturized { window.deminiaturize(nil) }
+        } else {
+            let tipKey = "hasShownMenuBarTip"
+            let showTip = !UserDefaults.standard.bool(forKey: tipKey)
+            let panel = PanelView(model: AppModel.shared, showsMenuBarTip: showTip)
+            window = NSWindow(contentViewController: NSHostingController(rootView: panel))
+            window.title = "DeskState"
+            window.styleMask = [.titled, .closable, .miniaturizable]
+            window.collectionBehavior = .moveToActiveSpace
+            window.isReleasedWhenClosed = false
+            window.center()
+            panelWindow = window
+            if showTip { UserDefaults.standard.set(true, forKey: tipKey) }
+        }
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate()
     }
 
     #if DEBUG

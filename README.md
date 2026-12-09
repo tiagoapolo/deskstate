@@ -34,7 +34,8 @@ Works alongside Rectangle, Magnet and macOS tiling.
 
 1. Download the `.dmg` from [Releases](../../releases).
 2. Drag DeskState to Applications.
-3. Allow **Accessibility** when asked.
+3. Open DeskState from Applications. You can return to the panel from Finder or the desk icon in the menu bar.
+4. Allow **Accessibility** when asked.
 
 Requires macOS 14 Sonoma or later.
 
