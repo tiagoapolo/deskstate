@@ -32,8 +32,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        // LSUIElement in Info.plist already hides the Dock icon; this covers `swift run`.
-        NSApp.setActivationPolicy(.accessory)
+        // A regular app: in the Dock and in Command-Tab, as well as in the menu bar.
+        // The bundle already is one; this covers `swift run`.
+        NSApp.setActivationPolicy(.regular)
         AppModel.shared.start()
         Updater.shared.start()
         #if DEBUG

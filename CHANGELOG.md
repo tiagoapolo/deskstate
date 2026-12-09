@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.0
+
+- DeskState shows in the Dock and in Command-Tab, so you can switch to it like any other app. Its
+  icon in the menu bar stays. Clicking the Dock icon opens the panel in a window.
+
 ## 1.2.0
 
 - DeskState updates itself. It checks for a new version once a day and, when there is one, shows it
