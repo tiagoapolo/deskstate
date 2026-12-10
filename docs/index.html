@@ -7,38 +7,60 @@
 <meta name="description" content="A free, open-source macOS menu bar app that saves your windows, tabs and displays, and restores them in one click.">
 <meta property="og:title" content="DeskState">
 <meta property="og:description" content="Every window, back where you left it. Free and open source for macOS.">
-<meta property="og:image" content="icon.png">
+<meta property="og:image" content="https://tiagoapolo.github.io/deskstate/icon.png">
 <meta name="theme-color" content="#07080f">
 <link rel="icon" href="icon.png">
 <link rel="apple-touch-icon" href="icon.png">
+<script>document.documentElement.classList.add("js");</script>
 <style>
+  /* Hallmark · checked: 2026-12-10 · genre: atmospheric (inferred)
+   * floor: 0 FAIL · fixed: 13 (7, 11, 19, 26, 27, 30, 34, 39, 40, 48, 62, 67, 75) · structural: 4 printed (3, 8, 44, 84)
+   * built: the project · redesign: polish · v2.0.0 */
+  /* Hallmark · reworded "Download for Mac — free" to "Download free for Mac" · 19 names the dash in the label */
+  /* Hallmark · reworded "⌃⌘1–6" to "⌃⌘1 to 6" · 19 names the dash in the range */
+  /* Hallmark · dropped "Scroll", hint · 66 names the scroll cue, the progress bar stays */
+  /* Hallmark · waive 26b · no control on the page is ever disabled and no aria-disabled anywhere · the only controls are links and one Copy button, always available */
+  /* Hallmark · dismissed 29 · the glass is the app's own material and the owner's choice, over two still blooms */
+  /* Hallmark · answered F24 · the hairline and soft shadow are how the glass panels read as glass */
   :root {
     --bg: #07080f;
     --ink: #f5f6fb;
+    --ink-2: rgba(245, 246, 251, .9);
+    --ink-hover: #d5dff2;
+    --on-ink: #0b0d18;
     --dim: rgba(245, 246, 251, .62);
-    --line: rgba(255, 255, 255, .85);
+    --bg-rgb: 7, 8, 15;
+    --white: 255, 255, 255;
+    --black: 0, 0, 0;
     --glass: rgba(255, 255, 255, .07);
     --glass-edge: rgba(255, 255, 255, .16);
     --accent: #7cc4ff;
     --warm: 255, 154, 90;
     --cool: 110, 190, 255;
+    --bloom-a: #3b4cff;
+    --bloom-b: #00b3a4;
+    --term-ink: #d6deeb;
+    --term-prompt: #7fdb8a;
+    --font-body: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", system-ui, sans-serif;
+    --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+    --ease-out: cubic-bezier(.2, .8, .2, 1);
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  html { background: var(--bg); color: var(--ink); scroll-behavior: smooth; }
+  html { background: var(--bg); color: var(--ink); scroll-behavior: smooth; overflow-x: clip; }
   body {
-    font: 400 17px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", system-ui, sans-serif;
+    font: 400 17px/1.5 var(--font-body);
     -webkit-font-smoothing: antialiased;
-    overflow-x: hidden;
+    overflow-x: clip;
   }
   a { color: inherit; text-decoration: none; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  .btn:focus-visible, .term button:focus-visible { box-shadow: 0 0 0 3px var(--bg); }
 
   /* ---------- Ambient background ---------- */
-  .aurora { position: fixed; inset: -20vmax; z-index: -1; pointer-events: none; filter: blur(70px); opacity: .55; }
-  .aurora i { position: absolute; border-radius: 50%; animation: drift 24s ease-in-out infinite alternate; }
-  .aurora i:nth-child(1) { width: 60vmax; height: 60vmax; left: 0; top: 0; background: radial-gradient(circle, #3b4cff 0, transparent 65%); }
-  .aurora i:nth-child(2) { width: 50vmax; height: 50vmax; right: 0; top: 20vmax; background: radial-gradient(circle, #00b3a4 0, transparent 65%); animation-delay: -8s; }
-  .aurora i:nth-child(3) { width: 55vmax; height: 55vmax; left: 25vmax; bottom: 0; background: radial-gradient(circle, #b44bff 0, transparent 65%); animation-delay: -16s; }
-  @keyframes drift { to { transform: translate(8vmax, -6vmax) scale(1.15); } }
+  .aurora { position: fixed; inset: -20vmax; z-index: -1; pointer-events: none; filter: blur(70px); opacity: .45; }
+  .aurora i { position: absolute; border-radius: 50%; }
+  .aurora i:nth-child(1) { width: 60vmax; height: 60vmax; left: 0; top: 0; background: radial-gradient(circle, var(--bloom-a) 0, transparent 65%); }
+  .aurora i:nth-child(2) { width: 50vmax; height: 50vmax; right: 0; top: 20vmax; background: radial-gradient(circle, var(--bloom-b) 0, transparent 65%); }
 
   /* ---------- Glass ---------- */
   .glass {
@@ -46,91 +68,93 @@
     border: 1px solid var(--glass-edge);
     backdrop-filter: blur(24px) saturate(180%);
     -webkit-backdrop-filter: blur(24px) saturate(180%);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), 0 20px 50px -20px rgba(0, 0, 0, .6);
+    box-shadow: inset 0 1px 0 rgba(var(--white), .22), 0 20px 50px -20px rgba(var(--black), .6);
   }
 
   /* ---------- Nav ---------- */
   nav {
     position: fixed; top: 14px; left: 50%; transform: translateX(-50%); z-index: 10;
-    display: flex; align-items: center; gap: 28px; padding: 8px 8px 8px 14px; border-radius: 999px;
+    display: flex; align-items: center; gap: 28px; padding: 4px 4px 4px 14px; border-radius: 999px;
   }
-  nav .brand { display: flex; align-items: center; gap: 9px; font-weight: 600; letter-spacing: -.01em; }
+  nav .brand { display: flex; align-items: center; min-height: 44px; gap: 9px; border-radius: 10px; font-weight: 600; letter-spacing: -.01em; }
   nav .brand img { width: 26px; height: 26px; }
   .btn {
-    display: inline-flex; align-items: center; gap: 8px; padding: 10px 18px; border-radius: 999px;
-    font-weight: 600; font-size: 15px; transition: transform .2s, background .2s;
+    display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 18px; border-radius: 999px;
+    font-weight: 600; font-size: 15px; white-space: nowrap; transition: background-color .2s var(--ease-out), transform .12s var(--ease-out);
   }
-  .btn:hover { transform: translateY(-1px); }
-  .btn.primary { background: var(--ink); color: #0b0d18; }
-  .btn.primary:hover { background: #fff; }
-  .btn.ghost:hover { background: rgba(255, 255, 255, .14); }
+  .btn:active, .term button:active { transform: translateY(1px); }
+  .btn.primary { background: var(--ink); color: var(--on-ink); }
+  .btn.primary:hover { background: var(--ink-hover); }
+  .btn.ghost:hover { background: rgba(var(--white), .14); }
   .btn svg { width: 18px; height: 18px; }
-  nav .btn { padding: 7px 14px; font-size: 14px; }
+  nav .btn { padding: 0 16px; font-size: 14px; }
 
   /* ---------- Opening title (first caption) ---------- */
   .cap h1 {
     font-size: clamp(36px, min(7vw, 9.5vh), 84px); line-height: 1; letter-spacing: -.045em; font-weight: 700;
-    color: #fff;
-    text-shadow: 0 4px 30px rgba(0,0,0,.6);
-    animation: rise 1s .1s cubic-bezier(.2, .8, .2, 1) both;
+    color: var(--ink); text-wrap: balance; overflow-wrap: break-word; min-width: 0;
+    text-shadow: 0 4px 30px rgba(var(--black), .6);
+    animation: rise 1s .1s var(--ease-out) both;
   }
   #cap1 { justify-content: flex-start; bottom: auto; }
-  #cap1 small { color: rgba(245,246,251,.82); animation: rise 1s .25s cubic-bezier(.2, .8, .2, 1) both; }
-  #cap1 .btn { margin-top: 10px; pointer-events: auto; font-size: 15px; letter-spacing: 0; text-shadow: none; animation: rise 1s .4s cubic-bezier(.2, .8, .2, 1) both; }
-  .hint {
-    position: absolute; left: 0; right: 0; bottom: 54px; z-index: 2; text-align: center; pointer-events: none;
-    font-size: 13px; color: var(--dim); letter-spacing: .08em; text-transform: uppercase; animation: rise 1s .6s both;
-  }
-  .hint::after { content: ""; display: block; width: 1px; height: 38px; margin: 12px auto 0; background: linear-gradient(var(--dim), transparent); animation: pulse 2s ease-in-out infinite; }
+  #cap1 small { animation: rise 1s .25s var(--ease-out) both; }
+  #cap1 .btn { margin-top: 10px; pointer-events: auto; font-size: 15px; letter-spacing: 0; text-shadow: none; animation: rise 1s .4s var(--ease-out) both; }
   @keyframes rise { from { opacity: 0; transform: translateY(24px); } }
-  @keyframes pulse { 50% { transform: scaleY(.5); transform-origin: top; opacity: .4; } }
 
   /* ---------- Story (sticky scroll) ---------- */
-  .story { height: 460vh; position: relative; }
+  /* One screen unless the 3D runs: without it there is nothing to scroll through. */
+  .story { height: 100svh; position: relative; }
+  .js:not(.no3d) .story { height: 460svh; }
   .stage {
     position: sticky; top: 0; height: 100svh; overflow: hidden;
-    
   }
   .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  /* Extra shade behind the opening headline only, so the tidy desk ends in full light. */
+  .stage::before {
+    content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none; opacity: var(--open, 1);
+    background: linear-gradient(180deg, rgba(var(--bg-rgb), .3) 0, rgba(var(--bg-rgb), .55) 30%, rgba(var(--bg-rgb), 0) 54%);
+  }
   .stage::after {
     content: ""; position: absolute; inset: 0; pointer-events: none;
-    background: linear-gradient(180deg, rgba(7,8,15,.92) 0, rgba(7,8,15,.55) 22%, rgba(7,8,15,0) 42%), linear-gradient(0deg, rgba(7,8,15,.9) 0, rgba(7,8,15,0) 18%);
+    background: linear-gradient(180deg, rgba(var(--bg-rgb), .92) 0, rgba(var(--bg-rgb), .62) 27%, rgba(var(--bg-rgb), 0) 44%), linear-gradient(0deg, rgba(var(--bg-rgb), .9) 0, rgba(var(--bg-rgb), 0) 18%);
   }
   .captions { position: absolute; top: max(78px, 9vh); left: 0; right: 0; z-index: 2; height: 170px; text-align: center; pointer-events: none; }
   .cap {
-    position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+    position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding-inline: 24px;
     font-size: clamp(26px, 4.4vw, 52px); font-weight: 700; letter-spacing: -.035em; line-height: 1.05;
-    text-shadow: 0 4px 30px rgba(0,0,0,.6); opacity: 0; will-change: opacity, transform;
+    text-shadow: 0 4px 30px rgba(var(--black), .6); opacity: 0; will-change: opacity, transform;
   }
-  .cap small { font-size: clamp(14px, 1.6vw, 18px); font-weight: 500; letter-spacing: 0; color: var(--dim); }
+  .cap small { font-size: clamp(14px, 1.6vw, 18px); font-weight: 500; letter-spacing: 0; line-height: 1.4; text-wrap: balance; color: var(--ink-2); }
   .keys { display: flex; gap: 10px; }
   .key {
     min-width: 1.5em; padding: .1em .35em; border-radius: .22em; font-size: clamp(26px, 3.8vw, 44px); font-weight: 600; text-align: center;
-    background: linear-gradient(180deg, rgba(255,255,255,.2), rgba(255,255,255,.08));
-    border: 1px solid rgba(255, 255, 255, .25);
+    background: linear-gradient(180deg, rgba(var(--white), .2), rgba(var(--white), .08));
+    border: 1px solid rgba(var(--white), .25);
     backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
-    box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 calc(var(--up, 1) * 6px) 0 rgba(255,255,255,.08), 0 14px 30px -10px rgba(0,0,0,.7);
+    box-shadow: inset 0 1px 0 rgba(var(--white), .35), 0 calc(var(--up, 1) * 6px) 0 rgba(var(--white), .08), 0 14px 30px -10px rgba(var(--black), .7);
     transform: translateY(calc((1 - var(--up, 1)) * 6px));
   }
-  .loading { position: absolute; inset: 0; display: grid; place-items: center; color: var(--dim); font-size: 14px; letter-spacing: .08em; text-transform: uppercase; transition: opacity .6s; }
+  .loading { position: absolute; inset: 0; display: grid; place-items: center; color: var(--dim); font-size: 14px; transition: opacity .6s; }
   .has3d .loading { opacity: 0; pointer-events: none; }
-  .no3d .loading::after { content: " (3D needs WebGL)"; }
+  :is(html:not(.js), .no3d) :is(.loading, .progress) { display: none; }
+  :is(html:not(.js), .no3d) .captions { top: 0; height: 100%; }
+  :is(html:not(.js), .no3d) #cap1 { justify-content: center; bottom: 0; }
 
-  .progress { position: absolute; bottom: 28px; left: 50%; transform: translateX(-50%); z-index: 2; width: min(260px, 50vw); height: 3px; border-radius: 2px; background: rgba(255,255,255,.12); overflow: hidden; }
+  .progress { position: absolute; bottom: 28px; left: 50%; transform: translateX(-50%); z-index: 2; width: min(260px, 50vw); height: 3px; border-radius: 2px; background: rgba(var(--white), .12); overflow: hidden; }
   .progress i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, rgb(var(--warm)), rgb(var(--cool))); transform-origin: left; transform: scaleX(0); }
 
   /* ---------- Features ---------- */
   section.block { max-width: 1100px; margin: 0 auto; padding: 120px 24px; }
-  h2 { font-size: clamp(34px, 5vw, 60px); letter-spacing: -.04em; line-height: 1.05; text-align: center; font-weight: 700; }
-  .sub { text-align: center; color: var(--dim); margin-top: 14px; font-size: 19px; }
+  h2 { font-size: clamp(34px, 5vw, 60px); letter-spacing: -.04em; line-height: 1.05; text-align: center; font-weight: 700; text-wrap: balance; overflow-wrap: break-word; min-width: 0; }
+  .sub { text-align: center; color: var(--dim); margin-top: 14px; font-size: 19px; text-wrap: balance; }
   .grid { margin-top: 56px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
-  .card { padding: 26px; border-radius: 26px; transition: transform .3s, background .3s; }
-  .card:hover { transform: translateY(-4px); background: rgba(255,255,255,.1); }
-  .card .ic { width: 44px; height: 44px; border-radius: 13px; display: grid; place-items: center; font-size: 22px; background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.15); }
+  .card { padding: 26px; border-radius: 26px; }
+  .card .ic { width: 44px; height: 44px; border-radius: 13px; display: grid; place-items: center; background: rgba(var(--white), .1); border: 1px solid rgba(var(--white), .15); }
+  .card .ic svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
   .card h3 { margin-top: 18px; font-size: 19px; letter-spacing: -.01em; }
   .card p { margin-top: 6px; color: var(--dim); font-size: 15px; }
-  .reveal { opacity: 0; transform: translateY(30px); transition: opacity .8s cubic-bezier(.2,.8,.2,1), transform .8s cubic-bezier(.2,.8,.2,1); }
-  .reveal.in { opacity: 1; transform: none; }
+  .js .reveal { opacity: 0; transform: translateY(30px); transition: opacity .8s var(--ease-out), transform .8s var(--ease-out); }
+  .js .reveal.in { opacity: 1; transform: none; }
 
   /* ---------- CTA ---------- */
   .cta { text-align: center; padding: 64px 28px; border-radius: 36px; }
@@ -139,13 +163,13 @@
   .cta .ctas { margin-top: 30px; display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
   .term {
     margin: 12px auto 0; max-width: 560px; display: flex; align-items: center; gap: 12px; text-align: left;
-    padding: 14px 14px 14px 20px; border-radius: 16px; background: rgba(0,0,0,.35); border: 1px solid rgba(255,255,255,.12);
-    font: 14px/1.5 ui-monospace, "SF Mono", Menlo, monospace; color: #d6deeb;
+    padding: 8px 8px 8px 20px; border-radius: 16px; background: rgba(var(--black), .35); border: 1px solid rgba(var(--white), .12);
+    font: 14px/1.5 var(--font-mono); color: var(--term-ink);
   }
   .term code { flex: 1; overflow-x: auto; white-space: nowrap; }
-  .term code::before { content: "$ "; color: #7fdb8a; }
-  .term button { flex: none; cursor: pointer; border: 0; border-radius: 10px; padding: 7px 12px; background: rgba(255,255,255,.12); color: var(--ink); font: 600 13px -apple-system, system-ui, sans-serif; }
-  .term button:hover { background: rgba(255,255,255,.2); }
+  .term code::before { content: "$ "; color: var(--term-prompt); }
+  .term button { flex: none; cursor: pointer; border: 0; border-radius: 10px; min-height: 44px; padding: 0 14px; background: rgba(var(--white), .12); color: var(--ink); font: 600 13px var(--font-body); }
+  .term button:hover { background: rgba(var(--white), .2); }
   .fine { margin-top: 18px; color: var(--dim); font-size: 14px; }
   footer { text-align: center; padding: 20px 24px 50px; color: var(--dim); font-size: 13px; }
   footer a { text-decoration: underline; text-underline-offset: 3px; }
@@ -154,17 +178,20 @@
   @media (max-width: 640px) {
     .grid { grid-template-columns: 1fr; }
     nav { gap: 16px; }
-    .story { height: 380vh; }
+    .js:not(.no3d) .story { height: 380svh; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .aurora i, .hint::after { animation: none; }
     html { scroll-behavior: auto; }
+    .cap h1, #cap1 small, #cap1 .btn { animation: none; }
+    .js .reveal { opacity: 1; transform: none; transition: none; }
+    .btn, .loading { transition: none; }
+    .btn:active, .term button:active { transform: none; }
   }
 </style>
 </head>
 <body>
 
-<div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+<div class="aurora" aria-hidden="true"><i></i><i></i></div>
 
 <nav class="glass">
   <a class="brand" href="#top"><img src="icon.png" alt="">DeskState</a>
@@ -180,8 +207,8 @@
     <div class="captions">
       <div class="cap" id="cap1" style="opacity:1">
         <h1>Every window,<br>back in place.</h1>
-        <small>Save your Mac's windows, tabs and displays. Restore them in one click.</small>
-        <a class="btn primary js-dl" href="#get"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg>Download for Mac — free</a>
+        <small>Save your Mac’s windows, tabs and displays. Restore them in one click.</small>
+        <a class="btn primary js-dl" href="#get"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg>Download free for Mac</a>
       </div>
       <div class="cap" id="cap2">
         <div class="keys"><span class="key">⌃</span><span class="key">⌘</span><span class="key">1</span></div>
@@ -192,7 +219,6 @@
 
     <canvas id="office" aria-hidden="true"></canvas>
     <div class="loading">Setting up the office…</div>
-    <div class="hint" id="hint">Scroll</div>
     <div class="progress"><i id="bar"></i></div>
   </div>
 </section>
@@ -202,12 +228,12 @@
   <h2 class="reveal">Small app. Big calm.</h2>
   <p class="sub reveal">Lives in your menu bar. Stays out of the way.</p>
   <div class="grid">
-    <div class="card glass reveal"><div class="ic">🗂️</div><h3>Workspaces</h3><p>Save it. Restore it. Undo it.</p></div>
-    <div class="card glass reveal"><div class="ic">🧭</div><h3>Browser tabs</h3><p>Safari, Chrome, Edge, Brave, Vivaldi.</p></div>
-    <div class="card glass reveal"><div class="ic">🖥️</div><h3>Every screen &amp; Space</h3><p>Monitor gone? Windows adapt.</p></div>
-    <div class="card glass reveal"><div class="ic">⚡️</div><h3>Auto-restore</h3><p>On wake, or when your monitors connect.</p></div>
-    <div class="card glass reveal"><div class="ic">⌨️</div><h3>Hotkeys &amp; links</h3><p>⌃⌘1–6. Raycast, Alfred, Shortcuts.</p></div>
-    <div class="card glass reveal"><div class="ic">🔒</div><h3>Private</h3><p>No account. No telemetry. Only a daily update check, which you can turn off.</p></div>
+    <div class="card glass reveal"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="13" height="10" rx="2"/><path d="M3 8h13M19 9.2a2 2 0 0 1 2 1.8v7a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-.5"/></svg></div><h3>Workspaces</h3><p>Save it. Restore it. Undo it.</p></div>
+    <div class="card glass reveal"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3 10h18M11 5v5"/></svg></div><h3>Browser tabs</h3><p>Safari, Chrome, Edge, Brave, Vivaldi.</p></div>
+    <div class="card glass reveal"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M12 16v4M8 20h8"/></svg></div><h3>Every screen &amp; Space</h3><p>Monitor gone? Windows adapt.</p></div>
+    <div class="card glass reveal"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6L20 8M20 3.5V8h-4.5"/></svg></div><h3>Auto-restore</h3><p>On wake, or when your monitors connect.</p></div>
+    <div class="card glass reveal"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M7 10h.01M12 10h.01M17 10h.01M8 14h8"/></svg></div><h3>Hotkeys &amp; links</h3><p>⌃⌘1 to 6. Raycast, Alfred, Shortcuts.</p></div>
+    <div class="card glass reveal"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></div><h3>Private</h3><p>No account. No telemetry. Only a daily update check, which you can turn off.</p></div>
   </div>
 </section>
 
@@ -255,8 +281,9 @@
 
   /* ---- Scroll story: captions here, 3D in office.js ---- */
   const story = document.getElementById("top");
-  const hint = document.getElementById("hint");
   const caps = [1, 2, 3].map(i => document.getElementById("cap" + i));
+  const stage = story.querySelector(".stage");
+  const cta = caps[0].querySelector(".btn");
   const keys = [...story.querySelectorAll(".key")];
   const bar = document.getElementById("bar");
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -266,10 +293,13 @@
   let p = 0, target = 0, visible = true;
   const read = () => {
     const r = story.getBoundingClientRect();
-    target = clamp(-r.top / (r.height - innerHeight));
+    target = clamp(-r.top / Math.max(1, r.height - innerHeight));
+    // Reduced motion: cut between the three beats instead of flying the camera.
+    if (still) target = target < .15 ? 0 : target < .55 ? .35 : 1;
   };
 
   function frame(time) {
+    if (document.documentElement.classList.contains("no3d")) target = 0;
     p += (target - p) * (still ? 1 : .12);
     window.deskProgress = p;
 
@@ -278,12 +308,14 @@
     const c3 = band(p, .6, .68);
     [c1, c2, c3].forEach((o, i) => {
       caps[i].style.opacity = o;
-      caps[i].style.transform = `translateY(${(1 - o) * (i === 0 ? -14 : 14)}px) scale(${.96 + o * .04})`;
+      caps[i].style.transform = still ? "none" : `translateY(${(1 - o) * (i === 0 ? -14 : 14)}px) scale(${.96 + o * .04})`;
     });
+    // The caption ignores the pointer but its button does not, so drop it once faded.
+    cta.inert = c1 < .1;
+    stage.style.setProperty("--open", c1);
     const press = band(p, .19, .22) * (1 - band(p, .26, .3));
     keys.forEach((k, i) => k.style.setProperty("--up", 1 - clamp(press * 1.4 - i * .15)));
     bar.style.transform = `scaleX(${p})`;
-    hint.style.opacity = 1 - band(p, 0, .05);
 
     if (window.officeRender) window.officeRender(p, time / 1000);
     if (visible) requestAnimationFrame(frame);
@@ -306,6 +338,6 @@
   "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
 } }
 </script>
-<script type="module" src="office.js"></script>
+<script type="module" src="office.js" onerror="document.documentElement.classList.add('no3d')"></script>
 </body>
 </html>

@@ -729,7 +729,7 @@ const CAM_A = { pos: new V3(1.6, 1.95, 2.55), look: new V3(0.05, 0.86, 0.15) };
 const CAM_B = { pos: new V3(0.0, 1.52, 2.12), look: new V3(0.0, 0.97, -0.12) };
 const camPos = new V3(), camLook = new V3();
 const pointer = { x: 0, y: 0, tx: 0, ty: 0 };
-if (matchMedia("(pointer: fine)").matches) {
+if (matchMedia("(pointer: fine) and (prefers-reduced-motion: no-preference)").matches) {
   addEventListener("pointermove", e => { pointer.tx = e.clientX / innerWidth - 0.5; pointer.ty = e.clientY / innerHeight - 0.5; });
 }
 let fit = 1;
