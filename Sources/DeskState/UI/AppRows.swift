@@ -8,23 +8,9 @@ struct AppToggleRow: View {
     @Binding var isOn: Bool
 
     var body: some View {
-        HStack(spacing: 10) {
-            Group {
-                AppIcon(app: app)
-                RowText(title: app.name, subtitle: detail)
-            }
-            .opacity(isOn ? 1 : 0.45)
-            Spacer(minLength: 4)
-            Toggle(app.name, isOn: $isOn)
-                .toggleStyle(.switch)
-                .labelsHidden()
-                .controlSize(.small)
+        SwitchRow(title: app.name, subtitle: detail, isOn: $isOn, fadesWhenOff: true) {
+            AppIcon(app: app, size: 26)
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 6)
-        .contentShape(Rectangle())
-        .onTapGesture { isOn.toggle() }
-        .animation(.easeOut(duration: 0.15), value: isOn)
     }
 
     private var detail: String {
@@ -33,22 +19,56 @@ struct AppToggleRow: View {
         let tabs = (app.browserWindows ?? []).reduce(0) { $0 + $1.tabs.count }
         if tabs > 0 { parts.append(Workspace.plural(tabs, "tab")) }
         if app.isHidden { parts.append("hidden") }
-        return parts.joined(separator: " · ")
+        return parts.joined(separator: ", ")
+    }
+}
+
+/// How many apps are switched on, and a button that switches them together.
+struct AppListHeading: View {
+    let text: String
+    let button: String?
+    let action: () -> Void
+
+    var body: some View {
+        HStack {
+            Text(text)
+                .font(Theme.Text.row)
+                .foregroundStyle(Theme.support)
+                .lineLimit(1)
+                .monospacedDigit()
+            Spacer(minLength: Theme.Space.s)
+            if let button {
+                Button(button, action: action)
+                    .buttonStyle(.panelGlass)
+                    .controlSize(.small)
+                    .fixedSize()
+            }
+        }
+        .frame(minHeight: 22)
+        .padding(.leading, Theme.Space.m)
+        .padding(.trailing, Theme.Space.xs)
+        .padding(.bottom, -6)
     }
 }
 
 struct AppIcon: View {
     let app: AppState
+    let size: CGFloat
 
     var body: some View {
-        if let path = app.bundlePath, FileManager.default.fileExists(atPath: path) {
-            Image(nsImage: NSWorkspace.shared.icon(forFile: path))
-                .resizable()
-                .interpolation(.high)
-                .frame(width: 28, height: 28)
-        } else {
-            IconTile(symbol: "app.fill", color: .gray, size: 28)
+        Group {
+            if let path = app.bundlePath, FileManager.default.fileExists(atPath: path) {
+                Image(nsImage: NSWorkspace.shared.icon(forFile: path))
+                    .resizable()
+                    .interpolation(.high)
+            } else {
+                Image(systemName: "app.fill")
+                    .resizable()
+                    .foregroundStyle(.gray)
+            }
         }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
     }
 }
 

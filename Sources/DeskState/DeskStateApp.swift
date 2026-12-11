@@ -68,9 +68,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let tipKey = "hasShownMenuBarTip"
             let showTip = !UserDefaults.standard.bool(forKey: tipKey)
             let panel = PanelView(model: AppModel.shared, showsMenuBarTip: showTip)
-            window = NSWindow(contentViewController: NSHostingController(rootView: panel))
-            window.title = "DeskState"
-            window.styleMask = [.titled, .closable, .miniaturizable]
+            window = Self.makeWindow(panel)
             window.collectionBehavior = .moveToActiveSpace
             window.isReleasedWhenClosed = false
             window.center()
@@ -81,16 +79,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.activate()
     }
 
+    /// A translucent window around the panel. The panel says its own name, so the title bar doesn't.
+    private static func makeWindow(_ panel: PanelView) -> NSWindow {
+        let window = NSWindow(contentViewController: NSHostingController(
+            rootView: panel.background(WindowGlass())
+        ))
+        window.title = "DeskState"
+        window.styleMask = [.titled, .closable, .miniaturizable, .fullSizeContentView]
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
+        window.isOpaque = false
+        window.backgroundColor = .clear
+        return window
+    }
+
     #if DEBUG
     /// Debug builds only: `DeskState --preview` shows the menu bar panel in a normal window,
     /// which is quicker to iterate on and can be screenshotted.
     private var previewWindow: NSWindow?
 
     private func showPreviewWindow() {
-        let window = NSWindow(contentViewController: NSHostingController(rootView: PanelView(model: AppModel.shared)))
+        let window = Self.makeWindow(PanelView(model: AppModel.shared))
         window.title = "DeskState Preview"
-        window.styleMask.insert(.fullSizeContentView)
-        window.titlebarAppearsTransparent = true
         window.center()
         window.makeKeyAndOrderFront(nil)
         previewWindow = window

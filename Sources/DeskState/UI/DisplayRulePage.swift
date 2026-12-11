@@ -23,49 +23,44 @@ struct DisplayRulePage: View {
         let _ = model.displayCount
         let current = Displays.current()
 
-        VStack(spacing: 10) {
+        Page(model: model) {
             NavBar(title: "When Displays Connect") { route = .workspace(id) }
-
-            ScrollView {
-                VStack(spacing: 14) {
-                    GlassSection {
-                        ToggleRow(
-                            title: "Restore Automatically",
-                            subtitle: "Move windows back into “\(workspace.name)” when the rule below matches",
-                            symbol: "display.2",
-                            color: .teal,
-                            isOn: Binding(
-                                get: { workspace.restoreOnDisplayChange },
-                                set: { model.setRestoreOnDisplayChange(id, $0) }
-                            )
+        } content: {
+            VStack(spacing: Theme.Space.l) {
+                CardSection(footer: explanation) {
+                    ToggleRow(
+                        title: "Restore Automatically",
+                        subtitle: "Move windows back into “\(workspace.name)” when the rule below matches",
+                        symbol: "display.2",
+                        isOn: Binding(
+                            get: { workspace.restoreOnDisplayChange },
+                            set: { model.setRestoreOnDisplayChange(id, $0) }
                         )
-                    }
-
-                    monitorsSection(current)
-
-                    if rule.lid != nil || Hardware.isLaptop {
-                        lidSection(current)
-                    }
-
-                    explanation
-
-                    if workspace.restoreOnDisplayChange,
-                       let owner = model.displayTriggerOwner(for: rule, excluding: id) {
-                        Text("“\(owner.name)” has the same rule.")
-                            .font(.system(size: 10))
-                            .foregroundStyle(.orange)
-                    }
-
-                    if let status = model.status {
-                        StatusToast(status: status)
-                    }
+                    )
                 }
-                .padding(.bottom, 4)
+
+                monitorsSection(current)
+
+                if rule.lid != nil || Hardware.isLaptop {
+                    lidSection(current)
+                }
             }
-            .scrollIndicators(.never)
-            .scrollBounceBehavior(.basedOnSize)
         }
-        .animation(.smooth(duration: 0.25), value: model.status)
+    }
+
+    /// The rule in words.
+    private var explanation: String {
+        var text = "Restores when every monitor switched on below is connected"
+        switch rule.lid {
+        case .open: text += " and your MacBook is open"
+        case .closed: text += " and your MacBook is closed"
+        case .either, nil: break
+        }
+        text += ". Other monitors are ignored. If several workspaces match, the one with the most monitors wins."
+        if workspace.restoreOnDisplayChange, let owner = model.displayTriggerOwner(for: rule, excluding: id) {
+            text += " “\(owner.name)” has the same rule."
+        }
+        return text
     }
 
     // MARK: Monitors
@@ -91,24 +86,16 @@ struct DisplayRulePage: View {
     @ViewBuilder
     private func monitorsSection(_ current: [DisplayInfo]) -> some View {
         let entries = entries(current)
-        VStack(alignment: .leading, spacing: 6) {
-            SectionLabel("External Monitors")
+        CardSection(title: "External monitors") {
             if entries.isEmpty {
-                Text("Connect an external monitor to add it here.")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 14)
-                    .glassSurface(in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                InfoRow(symbol: "display", title: "No external monitor", detail: "Connect an external monitor to add it here.")
             } else {
-                GlassSection {
-                    ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
-                        if index > 0 { RowDivider() }
-                        MonitorRow(entry: entry, isOn: Binding(
-                            get: { entry.isInRule },
-                            set: { setMonitor(entry.monitor, included: $0) }
-                        ))
-                    }
+                ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
+                    if index > 0 { RowDivider() }
+                    MonitorRow(entry: entry, isOn: Binding(
+                        get: { entry.isInRule },
+                        set: { setMonitor(entry.monitor, included: $0) }
+                    ))
                 }
             }
         }
@@ -129,51 +116,26 @@ struct DisplayRulePage: View {
     /// The MacBook's own lid, shown apart from the monitors: external monitors have no lid.
     private func lidSection(_ current: [DisplayInfo]) -> some View {
         let openNow = current.contains { $0.isBuiltIn == true }
-        return VStack(alignment: .leading, spacing: 6) {
-            SectionLabel("This MacBook")
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 10) {
-                    IconTile(symbol: "laptopcomputer", color: .indigo, size: 28)
-                    RowText(title: "MacBook Lid",
-                            subtitle: openNow ? "Your MacBook is open now" : "Your MacBook is closed now")
-                    Spacer(minLength: 0)
+        return CardSection(title: "This MacBook") {
+            InfoRow(symbol: "laptopcomputer", title: "MacBook Lid",
+                    detail: openNow ? "Your MacBook is open now" : "Your MacBook is closed now")
+            Picker("MacBook lid", selection: Binding(
+                get: { rule.lid ?? .either },
+                set: { lid in
+                    var updated = rule
+                    updated.lid = lid
+                    model.setDisplayRule(id, updated)
                 }
-                Picker("MacBook lid", selection: Binding(
-                    get: { rule.lid ?? .either },
-                    set: { lid in
-                        var updated = rule
-                        updated.lid = lid
-                        model.setDisplayRule(id, updated)
-                    }
-                )) {
-                    Text("Open").tag(DisplayRule.Lid.open)
-                    Text("Closed").tag(DisplayRule.Lid.closed)
-                    Text("Either").tag(DisplayRule.Lid.either)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
+            )) {
+                Text("Open").tag(DisplayRule.Lid.open)
+                Text("Closed").tag(DisplayRule.Lid.closed)
+                Text("Either").tag(DisplayRule.Lid.either)
             }
-            .padding(10)
-            .glassSurface(in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .padding(.horizontal, Theme.Space.s)
+            .padding(.bottom, Theme.Space.s)
         }
-    }
-
-    // MARK: Explanation
-
-    private var explanation: some View {
-        var text = "Restores when every checked monitor is connected"
-        switch rule.lid {
-        case .open: text += " and your MacBook is open"
-        case .closed: text += " and your MacBook is closed"
-        case .either, nil: break
-        }
-        text += ". Other monitors are ignored. If several workspaces match, the one with the most monitors wins."
-        return Text(text)
-            .font(.system(size: 10))
-            .foregroundStyle(.tertiary)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, 12)
-            .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -182,28 +144,15 @@ private struct MonitorRow: View {
     @Binding var isOn: Bool
 
     var body: some View {
-        HStack(spacing: 10) {
-            Group {
-                IconTile(symbol: "display", color: isOn ? .teal : .gray, size: 28)
-                RowText(title: entry.monitor.name, subtitle: status)
-            }
-            .opacity(entry.isConnected || isOn ? 1 : 0.6)
-            Spacer(minLength: 4)
-            Toggle(entry.monitor.name, isOn: $isOn)
-                .toggleStyle(.switch)
-                .labelsHidden()
-                .controlSize(.small)
+        SwitchRow(title: entry.monitor.name, subtitle: status, isOn: $isOn, fadesWhenOff: !entry.isConnected) {
+            RowSymbol(name: "display")
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 7)
-        .contentShape(Rectangle())
-        .onTapGesture { isOn.toggle() }
     }
 
     private var status: String {
         switch (entry.isConnected, entry.isInRule) {
         case (true, true): "Connected"
-        case (true, false): "Connected · not in this rule"
+        case (true, false): "Connected, not in this rule"
         case (false, _): "Not connected now"
         }
     }

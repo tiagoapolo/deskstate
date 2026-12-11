@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.4.0
+
+- A new look for every page, built around a map of each saved layout: your displays where they stand,
+  with each app's icon where its windows go. The map shows on the home page, on a workspace's page,
+  while you choose apps, and when you save.
+- Each workspace on the home page has two labeled buttons, **Restore Everything** and **Move Windows
+  Only**. The row itself no longer restores when clicked, and every button now reacts to the pointer.
+- A workspace is renamed from its own **Rename** row, so typing on its page no longer changes the name.
+- Messages such as "Restored" or "Couldn't open Slack" appear at the bottom of every page, including
+  Settings and long pages, instead of below the fold. Saving and restoring read as one plain sentence.
+- Text and icons are easier to read in light and dark mode, and nothing is smaller than 11 pt.
+- Pages fade instead of sliding when Reduce Motion is on, and buttons and the pieces of each row have
+  VoiceOver labels.
+- The window that opens from the Dock or Finder is translucent like the menu bar panel.
+
 ## 1.3.0
 
 - DeskState shows in the Dock and in Command-Tab, so you can switch to it like any other app. Its
