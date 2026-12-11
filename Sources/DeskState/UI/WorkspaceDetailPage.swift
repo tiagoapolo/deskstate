@@ -1,14 +1,17 @@
 import DeskStateCore
 import SwiftUI
 
-/// Everything you can do with one workspace, laid out like an iOS Settings page.
+/// Everything you can do with one workspace: its layout set big, the ways to restore it, then its
+/// settings.
 struct WorkspaceDetailPage: View {
     let model: AppModel
     let workspace: Workspace
     @Binding var route: PanelView.Route
 
     @State private var name: String
+    @State private var isRenaming = false
     @State private var isConfirmingDelete = false
+    @FocusState private var isNameFocused: Bool
 
     init(model: AppModel, workspace: Workspace, route: Binding<PanelView.Route>) {
         self.model = model
@@ -21,120 +24,85 @@ struct WorkspaceDetailPage: View {
     private var index: Int? { model.workspaces.firstIndex { $0.id == id } }
 
     var body: some View {
-        VStack(spacing: 10) {
-            NavBar(title: workspace.name) { commitName(); route = .home }
-
-            ScrollView {
-                content
+        Page(model: model) {
+            // Escape cancels renaming first, and only then goes back.
+            NavBar(title: workspace.name, escapeGoesBack: !isRenaming) { open(.home) }
+        } content: {
+            VStack(spacing: Theme.Space.l) {
+                layout
+                restoreButtons
+                contents
+                automaticRestore
+                automaticSave
+                manage
             }
-            .scrollIndicators(.never)
-            .scrollBounceBehavior(.basedOnSize)
         }
         .animation(.smooth(duration: 0.25), value: isConfirmingDelete)
-        .animation(.smooth(duration: 0.25), value: model.status)
+        .animation(.smooth(duration: 0.25), value: isRenaming)
     }
 
-    private var content: some View {
-        VStack(spacing: 14) {
-            hero
+    /// Leaves the page, keeping a name that was being typed.
+    private func open(_ next: PanelView.Route) {
+        commitName()
+        route = next
+    }
 
-            VStack(alignment: .leading, spacing: 6) {
-                SectionLabel("Restore")
-                GlassSection {
-                    ActionRow(title: "Restore Everything", subtitle: "Open apps and tabs, then move windows",
-                              symbol: "play.fill", color: workspace.color) { model.restore(id, mode: .full) }
-                    RowDivider()
-                    ActionRow(title: "Move Windows Only", subtitle: "Leave closed apps closed",
-                              symbol: "rectangle.on.rectangle", color: .blue) { model.restore(id, mode: .layoutOnly) }
-                    RowDivider()
-                    ActionRow(title: "Open Apps Only", subtitle: "Launch apps without moving windows",
-                              symbol: "square.grid.2x2.fill", color: .purple) { model.restore(id, mode: .appsOnly) }
-                }
-                .disabled(model.isRestoring)
-            }
+    // MARK: Layout
 
-            VStack(alignment: .leading, spacing: 6) {
-                SectionLabel("Restore Automatically")
-                GlassSection {
-                    ToggleRow(title: "After Waking from Sleep", symbol: "moon.fill", color: .indigo, isOn: Binding(
-                        get: { workspace.restoreOnWake },
-                        set: { model.setRestoreOnWake(id, $0) }
-                    ))
-                    RowDivider()
-                    ActionRow(title: "When Displays Connect", subtitle: displayRuleSubtitle,
-                              symbol: "display.2", color: .teal, showsChevron: true) {
-                        commitName()
-                        route = .displays(id)
-                    }
+    private var layout: some View {
+        VStack(spacing: Theme.Space.s) {
+            LayoutMapView(workspace)
+                .frame(height: 128)
+            HStack(spacing: Theme.Space.s) {
+                Text(workspace.summary)
+                if let hotKey = index.flatMap(HotKeyLabel.text) {
+                    KeyCap(hotKey)
+                        .help("Restores this workspace from any app")
                 }
             }
-
-            VStack(alignment: .leading, spacing: 6) {
-                SectionLabel("Save Automatically")
-                GlassSection {
-                    ToggleRow(title: "Keep Up to Date", subtitle: keepUpToDateSubtitle,
-                              symbol: "arrow.triangle.2.circlepath", color: .mint, isOn: Binding(
-                                  get: { workspace.isKeptUpToDate },
-                                  set: { model.setKeepUpToDate(id, $0) }
-                              ))
-                    if let backup = model.autoUpdateBackups[id] {
-                        RowDivider()
-                        ActionRow(title: "Undo Last Update",
-                                  subtitle: "Updated \(backup.updatedAt.formatted(.relative(presentation: .named))) · \(backup.reason.label)",
-                                  symbol: "arrow.uturn.backward", color: .gray) { model.undoAutoUpdate(id) }
-                    }
-                }
-            }
-
-            GlassSection {
-                ActionRow(title: "Choose Apps", subtitle: appsSubtitle,
-                          symbol: "square.stack.3d.up.fill", color: .pink, showsChevron: true) {
-                    commitName()
-                    route = .apps(id)
-                }
-                RowDivider()
-                ActionRow(title: "Update with Current Layout", subtitle: "Capture what’s on screen now and choose apps",
-                          symbol: "camera.viewfinder", color: .orange, showsChevron: true) {
-                    commitName()
-                    route = .capture(id)
-                }
-                RowDivider()
-                ActionRow(title: "Copy Restore Link", subtitle: "For Raycast, Alfred, Shortcuts or Stream Deck",
-                          symbol: "link", color: .gray) { model.copyRestoreLink(id) }
-            }
-
-            if let status = model.status {
-                StatusToast(status: status)
-                    .transition(.opacity)
-            }
-
-            deleteArea
+            .font(Theme.Text.support)
+            .foregroundStyle(Theme.support)
         }
-        .padding(.bottom, 4)
+        .accessibilityElement(children: .combine)
     }
 
-    // MARK: Hero
+    // MARK: Restore
 
-    private var hero: some View {
-        VStack(spacing: 6) {
-            IconTile(symbol: workspace.symbol, color: workspace.color, size: 46)
-            TextField("Name", text: $name)
-                .textFieldStyle(.plain)
-                .font(.system(size: 16, weight: .semibold))
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: 220)
-                .onSubmit(commitName)
-                .help("Click to rename")
-            Text(heroSubtitle)
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
+    private var restoreButtons: some View {
+        VStack(spacing: Theme.Space.s) {
+            Button { model.restore(id, mode: .full) } label: {
+                WideLabel(title: model.restoringID == id ? "Restoring…" : "Restore Everything")
+            }
+            .buttonStyle(.panelProminent)
+            .help("Open apps and tabs, then move windows")
+
+            HStack(spacing: Theme.Space.s) {
+                Button { model.restore(id, mode: .layoutOnly) } label: { WideLabel(title: "Move Windows Only") }
+                    .help("Leave closed apps closed")
+                Button { model.restore(id, mode: .appsOnly) } label: { WideLabel(title: "Open Apps Only") }
+                    .help("Launch apps without moving windows")
+            }
+            .buttonStyle(.panelGlass)
         }
+        .controlSize(.large)
+        .disabled(model.isRestoring)
     }
 
-    private var heroSubtitle: String {
-        var parts = [workspace.summary.replacingOccurrences(of: " · auto", with: "")]
-        if let index, index < 6 { parts.append("⌃⌘\(index + 1)") }
-        return parts.joined(separator: " · ")
+    // MARK: What's in it
+
+    private var contents: some View {
+        CardSection {
+            ActionRow(title: "Choose Apps", subtitle: appsSubtitle, symbol: "square.stack.3d.up", destination: .page) {
+                HStack(spacing: 2) {
+                    ForEach(workspace.includedApps.sortedForDisplay.prefix(4)) { AppIcon(app: $0, size: 18) }
+                }
+            } action: {
+                open(.apps(id))
+            }
+            RowDivider()
+            ActionRow(title: "Update with Current Layout", subtitle: "Capture what’s on screen now and choose apps",
+                      symbol: "camera.viewfinder", destination: .page) { open(.capture(id)) }
+        }
     }
 
     private var appsSubtitle: String {
@@ -143,9 +111,39 @@ struct WorkspaceDetailPage: View {
         return included == total ? "All \(total) saved apps are restored" : "\(included) of \(total) saved apps are restored"
     }
 
+    // MARK: Automatic
+
+    private var automaticRestore: some View {
+        CardSection(title: "Restore automatically") {
+            ToggleRow(title: "After Waking from Sleep", symbol: "moon", isOn: Binding(
+                get: { workspace.restoreOnWake },
+                set: { model.setRestoreOnWake(id, $0) }
+            ))
+            RowDivider()
+            ActionRow(title: "When Displays Connect", subtitle: displayRuleSubtitle,
+                      symbol: "display.2", destination: .page) { open(.displays(id)) }
+        }
+    }
+
     private var displayRuleSubtitle: String {
         guard workspace.restoreOnDisplayChange else { return "Off" }
-        return workspace.displayRule?.summary ?? "The displays it was saved with"
+        return workspace.displayRule?.label ?? "The displays it was saved with"
+    }
+
+    private var automaticSave: some View {
+        CardSection(title: "Save automatically") {
+            ToggleRow(title: "Keep Up to Date", subtitle: keepUpToDateSubtitle,
+                      symbol: "arrow.triangle.2.circlepath", isOn: Binding(
+                          get: { workspace.isKeptUpToDate },
+                          set: { model.setKeepUpToDate(id, $0) }
+                      ))
+            if let backup = model.autoUpdateBackups[id] {
+                RowDivider()
+                ActionRow(title: "Undo Last Automatic Save",
+                          subtitle: "Saved \(backup.updatedAt.formatted(.relative(presentation: .named))), \(backup.reason.label)",
+                          symbol: "arrow.uturn.backward") { model.undoAutoUpdate(id) }
+            }
+        }
     }
 
     private var keepUpToDateSubtitle: String {
@@ -161,40 +159,70 @@ struct WorkspaceDetailPage: View {
         return "Saves the layout on " + list
     }
 
+    // MARK: Rename, link, delete
+
+    private var manage: some View {
+        CardSection {
+            if isRenaming {
+                nameField
+            } else {
+                ActionRow(title: "Rename", symbol: "pencil") {
+                    name = workspace.name
+                    isRenaming = true
+                    isNameFocused = true
+                }
+            }
+            RowDivider()
+            ActionRow(title: "Copy Restore Link", subtitle: "For Raycast, Alfred, Shortcuts or Stream Deck",
+                      symbol: "link") { model.copyRestoreLink(id) }
+            RowDivider()
+            if isConfirmingDelete {
+                confirmDelete
+            } else {
+                ActionRow(title: "Delete Workspace", symbol: "trash", isDestructive: true) { isConfirmingDelete = true }
+            }
+        }
+    }
+
+    private var nameField: some View {
+        HStack(spacing: 10) {
+            RowSymbol(name: "pencil")
+            TextField("Name", text: $name)
+                .textFieldStyle(.roundedBorder)
+                .font(Theme.Text.row)
+                .focused($isNameFocused)
+                .onSubmit(commitName)
+                .onExitCommand {
+                    name = workspace.name
+                    isRenaming = false
+                }
+            Button("Done", action: commitName)
+                .buttonStyle(.panelGlass)
+        }
+        .padding(.horizontal, Theme.Space.s)
+        .frame(minHeight: 44)
+    }
+
     private func commitName() {
+        guard isRenaming else { return }
+        isRenaming = false
         if name.trimmingCharacters(in: .whitespacesAndNewlines) != workspace.name {
             model.rename(id, to: name)
         }
     }
 
-    // MARK: Delete
-
-    @ViewBuilder
-    private var deleteArea: some View {
-        if isConfirmingDelete {
-            HStack(spacing: 8) {
-                Text("Delete this workspace?")
-                    .font(.system(size: 12, weight: .medium))
-                Spacer()
-                Button("Cancel") { isConfirmingDelete = false }
-                    .glassButtonStyle()
-                Button("Delete") { model.delete(id) }
-                    .glassButtonStyle(prominent: true)
-                    .tint(.red)
-            }
-            .padding(.horizontal, 4)
-            .transition(.opacity)
-        } else {
-            Button(role: .destructive) {
-                isConfirmingDelete = true
-            } label: {
-                Text("Delete Workspace")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.red)
-            }
-            .buttonStyle(.plain)
-            .padding(.vertical, 4)
-            .transition(.opacity)
+    private var confirmDelete: some View {
+        HStack(spacing: Theme.Space.s) {
+            Text("Delete this workspace?")
+                .font(Theme.Text.row)
+            Spacer(minLength: 0)
+            Button("Cancel") { isConfirmingDelete = false }
+                .buttonStyle(.panelGlass)
+            Button("Delete") { model.delete(id) }
+                .buttonStyle(PanelButtonStyle(kind: .prominent(.red)))
         }
+        .padding(.horizontal, Theme.Space.s)
+        .frame(minHeight: 44)
+        .transition(.opacity)
     }
 }

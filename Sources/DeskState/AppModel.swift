@@ -191,7 +191,7 @@ final class AppModel {
 
         var detail = "\(Workspace.plural(workspace.includedApps.count, "app")), \(Workspace.plural(workspace.windowCount, "window"))"
         if workspace.tabCount > 0 { detail += ", \(Workspace.plural(workspace.tabCount, "tab"))" }
-        show("Saved “\(name)” · \(detail)" + Self.releasedNote(released))
+        show("Saved “\(name)”: \(detail)" + (released.isEmpty ? "" : ". " + Self.releasedNote(released)))
         return workspace.id
     }
 
@@ -231,12 +231,12 @@ final class AppModel {
         workspaces[index].updatedAt = Date()
         let released = workspaces[index].restoreOnDisplayChange ? releaseDisplayTrigger(keeping: id) : []
         persist()
-        if !released.isEmpty { show(Self.releasedNote(released).dropFirst(3).description) }
+        if !released.isEmpty { show(Self.releasedNote(released)) }
     }
 
     private static func releasedNote(_ names: [String]) -> String {
         guard !names.isEmpty else { return "" }
-        return " · " + names.map { "“\($0)”" }.joined(separator: ", ") + " had the same display rule and was turned off"
+        return names.map { "“\($0)”" }.joined(separator: ", ") + " had the same display rule and was turned off"
     }
 
     /// Captures and saves in one step (deskstate://save links), keeping earlier app exclusions.
@@ -261,10 +261,9 @@ final class AppModel {
 
     func delete(_ id: UUID) {
         guard let index = workspaces.firstIndex(where: { $0.id == id }) else { return }
-        let removed = workspaces.remove(at: index)
+        workspaces.remove(at: index)
         persist()
         dropAutoUpdateBackup(id)
-        show("Deleted “\(removed.name)”")
     }
 
     func move(_ id: UUID, by offset: Int) {
@@ -297,7 +296,7 @@ final class AppModel {
         workspaces[index].restoreOnDisplayChange = on
         let released = on ? releaseDisplayTrigger(keeping: id) : []
         persist()
-        if !released.isEmpty { show(Self.releasedNote(released).dropFirst(3).description) }
+        if !released.isEmpty { show(Self.releasedNote(released)) }
     }
 
     /// Includes or leaves out one saved app. The last included app can't be switched off.
@@ -454,7 +453,7 @@ final class AppModel {
         autoUpdateBackups[target.id] = AutoUpdateBackup(workspace: target, updatedAt: Date(), reason: reason)
         persistBackups()
         log.info("Auto-updated \(target.name, privacy: .public) (\(reason.rawValue, privacy: .public))")
-        show("Updated “\(target.name)” · \(reason.label)")
+        show("Updated “\(target.name)”, \(reason.label)")
     }
 
     private func dropAutoUpdateBackup(_ id: UUID) {
@@ -527,24 +526,39 @@ final class AppModel {
         let studio = DisplayInfo(uuid: "DEMO-STUDIO", name: "Studio Display",
                                  frame: CGRect(x: 1512, y: 0, width: 2560, height: 1440),
                                  visibleFrame: CGRect(x: 1512, y: 25, width: 2560, height: 1415), isMain: false, isBuiltIn: false)
-        func app(_ name: String, windows: Int, tabs: Int = 0) -> AppState {
-            AppState(
-                bundleID: "demo.\(name)", name: name, bundlePath: nil,
-                windows: (0..<windows).map { WindowState(title: "\(name) \($0)", frame: .zero, displayUUID: laptop.uuid) },
-                browserWindows: tabs > 0 ? [BrowserWindow(title: name, frame: .zero, displayUUID: laptop.uuid,
+        /// `frames` are fractions of the display.
+        func app(_ bundleID: String, _ name: String, on display: DisplayInfo, tabs: Int = 0, _ frames: CGRect...) -> AppState {
+            let frames = frames.map { frame in
+                CGRect(x: display.frame.minX + frame.minX * display.frame.width, y: display.frame.minY + frame.minY * display.frame.height,
+                       width: frame.width * display.frame.width, height: frame.height * display.frame.height)
+            }
+            return AppState(
+                bundleID: bundleID, name: name,
+                bundlePath: NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID)?.path,
+                windows: frames.map { WindowState(title: name, frame: $0, displayUUID: display.uuid) },
+                browserWindows: tabs > 0 ? [BrowserWindow(title: name, frame: frames[0], displayUUID: display.uuid,
                                                           tabs: (0..<tabs).map { "https://example.com/\($0)" }, activeTabIndex: 0)] : nil
             )
         }
+        let full = CGRect(x: 0, y: 0.03, width: 1, height: 0.97)
+        let left = CGRect(x: 0, y: 0.03, width: 0.5, height: 0.97)
+        let right = CGRect(x: 0.5, y: 0.03, width: 0.5, height: 0.97)
         isDemo = true
         workspaces = [
             Workspace(name: "Desk Setup", displays: [laptop, studio],
-                      apps: [app("Xcode", windows: 2), app("Safari", windows: 2, tabs: 14), app("Slack", windows: 1), app("Terminal", windows: 3)],
+                      apps: [app("com.apple.TextEdit", "TextEdit", on: studio, left),
+                             app("com.apple.Safari", "Safari", on: studio, tabs: 14, CGRect(x: 0.5, y: 0.03, width: 0.5, height: 0.6)),
+                             app("com.apple.Terminal", "Terminal", on: studio, CGRect(x: 0.5, y: 0.63, width: 0.25, height: 0.37),
+                                 CGRect(x: 0.75, y: 0.63, width: 0.25, height: 0.37)),
+                             app("com.apple.mail", "Mail", on: laptop, full), app("com.apple.iCal", "Calendar", on: laptop, full)],
                       restoreOnDisplayChange: true,
                       displayRule: DisplayRule.current([laptop, studio], isLaptop: true)),
             Workspace(name: "Writing", displays: [laptop],
-                      apps: [app("Pages", windows: 1), app("Safari", windows: 1, tabs: 4)]),
+                      apps: [app("com.apple.Notes", "Notes", on: laptop, left), app("com.apple.Safari", "Safari", on: laptop, tabs: 4, right)]),
             Workspace(name: "Meetings", displays: [laptop],
-                      apps: [app("Zoom", windows: 1), app("Notes", windows: 1), app("Calendar", windows: 1)],
+                      apps: [app("com.apple.FaceTime", "FaceTime", on: laptop, CGRect(x: 0, y: 0.03, width: 0.64, height: 0.97)),
+                             app("com.apple.Notes", "Notes", on: laptop, CGRect(x: 0.64, y: 0.03, width: 0.36, height: 0.5)),
+                             app("com.apple.iCal", "Calendar", on: laptop, CGRect(x: 0.64, y: 0.53, width: 0.36, height: 0.47))],
                       restoreOnWake: true),
         ]
         workspaces[0].keepUpToDate = true

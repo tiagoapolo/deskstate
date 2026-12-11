@@ -31,7 +31,7 @@ struct PanelView: View {
     @State private var isForward = true
     @State private var pendingRoute: Route?
 
-    static let size = CGSize(width: 340, height: 500)
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// What pages read and write. Writes go through `navigate(to:)` to pick the slide direction.
     private var navigation: Binding<Route> {
@@ -68,17 +68,19 @@ struct PanelView: View {
                     .transition(slide)
             }
         }
-        .padding(12)
         // One fixed size for every page. A menu bar window that resizes while pages slide
         // loses track of its content, which then lands off-centre and clipped.
-        .frame(width: Self.size.width, height: Self.size.height, alignment: .top)
+        .frame(width: Theme.panelSize.width, height: Theme.panelSize.height, alignment: .top)
         .clipped()
         .onChange(of: pendingRoute) { _, next in
             // Runs after the pages have been redrawn with the new direction, so the page that
             // leaves slides the same way as the one that arrives.
             guard let next else { return }
             pendingRoute = nil
-            withAnimation(.smooth(duration: 0.3)) { route = next }
+            withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .smooth(duration: 0.3)) { route = next }
+        }
+        .onChange(of: model.status) { _, status in
+            if let status { AccessibilityNotification.Announcement(status.text).post() }
         }
         .onChange(of: model.workspaces.map(\.id)) { _, ids in
             // The workspace being viewed was deleted (from here or through a link).
@@ -92,7 +94,7 @@ struct PanelView: View {
     }
 
     private var slide: AnyTransition {
-        .push(from: isForward ? .trailing : .leading)
+        reduceMotion ? .opacity : .push(from: isForward ? .trailing : .leading)
     }
 
     /// A leaving page keeps the transition it had when last drawn, so the direction is set
@@ -111,191 +113,122 @@ private struct HomePage: View {
     @Binding var route: PanelView.Route
     let showsMenuBarTip: Bool
 
+    private var isEmpty: Bool { model.workspaces.isEmpty }
+
     var body: some View {
-        VStack(spacing: 14) {
+        Page(model: model, scrolls: !isEmpty) {
             header
-
-            if showsMenuBarTip {
-                Text("Click the desk icon in the menu bar to open DeskState. If the bar is full, you can always open DeskState from Finder.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            if !model.isTrusted {
-                PermissionBanner(model: model)
-            } else if let version = Updater.shared.pendingVersion {
-                UpdateBanner(version: version)
-            }
-
-            saveArea
-
-            if model.workspaces.isEmpty {
-                EmptyState()
-                    .frame(maxHeight: .infinity)
-            } else {
-                workspaceList
-                    .frame(maxHeight: .infinity, alignment: .top)
-            }
-
-            if let status = model.status {
-                StatusToast(status: status)
-                    .transition(.opacity.combined(with: .move(edge: .bottom)))
-            }
-
-            if model.canUndo {
-                Button {
-                    model.undoLastRestore()
-                } label: {
-                    Label("Undo Last Restore", systemImage: "arrow.uturn.backward")
-                        .font(.system(size: 12, weight: .medium))
+        } content: {
+            VStack(spacing: Theme.Space.m) {
+                notices
+                if isEmpty {
+                    EmptyState(model: model) { route = .capture(nil) }
+                        .frame(maxHeight: .infinity)
+                } else {
+                    CardSection { rows }
                 }
-                .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
-                .disabled(model.isRestoring)
-                .transition(.opacity)
             }
+        } footer: {
+            if !isEmpty || model.canUndo { footer }
         }
-        .animation(.smooth(duration: 0.25), value: model.status)
         .animation(.smooth(duration: 0.25), value: model.canUndo)
         .animation(.smooth(duration: 0.25), value: model.isTrusted)
         .animation(.smooth(duration: 0.25), value: Updater.shared.pendingVersion)
     }
 
     private var header: some View {
-        HStack(alignment: .center) {
-            VStack(alignment: .leading, spacing: 1) {
-                Text("DeskState")
-                    .font(.system(size: 20, weight: .bold, design: .rounded))
-                Text("Save and restore your window layouts")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-            }
+        HStack {
+            Text("DeskState")
+                .font(Theme.Text.title)
+                .accessibilityAddTraits(.isHeader)
             Spacer()
-            Button {
-                route = .settings
-            } label: {
-                Image(systemName: "gearshape")
-                    .font(.system(size: 14, weight: .medium))
-                    .frame(width: 20, height: 20)
-            }
-            .glassButtonStyle()
-            .buttonBorderShape(.circle)
-            .help("Settings")
+            CircleButton(symbol: "gearshape", label: "Settings") { route = .settings }
         }
     }
 
-    // MARK: Save
-
-    private var saveArea: some View {
-        Button {
-            route = .capture(nil)
-        } label: {
-            Label("Save Current Layout", systemImage: "plus")
-                .font(.system(size: 13, weight: .semibold))
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 3)
+    @ViewBuilder
+    private var notices: some View {
+        if showsMenuBarTip {
+            Text("Click the desk icon in the menu bar to open DeskState. If the bar is full, you can always open DeskState from Finder.")
+                .font(Theme.Text.support)
+                .foregroundStyle(Theme.support)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, Theme.Space.xs)
         }
-        .glassButtonStyle(prominent: true)
-        .controlSize(.large)
-    }
 
-    // MARK: List
-
-    private var workspaceList: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            SectionLabel("Workspaces")
-            // Fills whatever height the page has left; scrolls only when the list is longer.
-            ScrollView {
-                VStack(alignment: .leading, spacing: 6) {
-                    GlassSection { rows }
-                    Text("▶ Restore everything  ·  ⧉ Move windows only")
-                        .font(.system(size: 10))
-                        .foregroundStyle(.tertiary)
-                        .padding(.leading, 12)
-                }
-            }
-            .scrollIndicators(.never)
-            .scrollBounceBehavior(.basedOnSize)
+        if !model.isTrusted {
+            Banner(symbol: "hand.raised.fill", symbolColor: Theme.warning,
+                   title: "Allow Accessibility access", detail: "Needed to read and move windows.",
+                   buttonTitle: "Allow") { model.requestAccessibility() }
+                .transition(.opacity)
+        } else if let version = Updater.shared.pendingVersion {
+            Banner(symbol: "arrow.down.circle.fill",
+                   title: "DeskState \(version) is available", detail: "Your workspaces stay as they are.",
+                   buttonTitle: "Update") { Updater.shared.checkForUpdates() }
+                .transition(.opacity)
         }
     }
 
     private var rows: some View {
         ForEach(Array(model.workspaces.enumerated()), id: \.element.id) { index, workspace in
-            if index > 0 { RowDivider(inset: 50) }
+            if index > 0 { RowDivider(inset: Theme.Space.s) }
             WorkspaceRow(model: model, workspace: workspace, index: index) {
                 route = .workspace(workspace.id)
             }
         }
     }
-}
 
-// MARK: - Pieces
-
-private struct PermissionBanner: View {
-    let model: AppModel
-
-    var body: some View {
-        HStack(spacing: 10) {
-            IconTile(symbol: "hand.raised.fill", color: .orange, size: 30)
-            VStack(alignment: .leading, spacing: 1) {
-                Text("Allow Accessibility access")
-                    .font(.system(size: 13, weight: .semibold))
-                Text("Needed to read and move windows.")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
+    private var footer: some View {
+        HStack(spacing: Theme.Space.s) {
+            if model.canUndo {
+                Button { model.undoLastRestore() } label: {
+                    WideLabel(title: "Undo Restore", symbol: "arrow.uturn.backward")
+                }
+                .fixedSize()
+                .disabled(model.isRestoring)
+                .help("Undo Last Restore")
+                .transition(.opacity)
             }
-            Spacer(minLength: 4)
-            Button("Allow") { model.requestAccessibility() }
-                .glassButtonStyle(prominent: true)
-                .tint(.orange)
+            if !isEmpty {
+                Button { route = .capture(nil) } label: {
+                    WideLabel(title: "Save Current Layout", symbol: "plus")
+                }
+            }
         }
-        .padding(10)
-        .glassSurface(in: RoundedRectangle(cornerRadius: 16, style: .continuous), tint: .orange.opacity(0.10))
+        .buttonStyle(.panelGlass)
+        .controlSize(.large)
     }
 }
 
-private struct UpdateBanner: View {
-    let version: String
-
-    var body: some View {
-        HStack(spacing: 10) {
-            IconTile(symbol: "arrow.down.circle.fill", color: .blue, size: 30)
-            VStack(alignment: .leading, spacing: 1) {
-                Text("DeskState \(version) is available")
-                    .font(.system(size: 13, weight: .semibold))
-                Text("Your workspaces stay as they are.")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-            }
-            Spacer(minLength: 4)
-            Button("Update") { Updater.shared.checkForUpdates() }
-                .glassButtonStyle(prominent: true)
-        }
-        .padding(10)
-        .glassSurface(in: RoundedRectangle(cornerRadius: 16, style: .continuous), tint: .blue.opacity(0.10))
-        .transition(.opacity.combined(with: .move(edge: .top)))
-    }
-}
-
+/// Nothing saved yet: the displays connected now, waiting for a layout.
 private struct EmptyState: View {
+    let model: AppModel
+    let save: () -> Void
+
     var body: some View {
-        VStack(spacing: 6) {
-            Image(systemName: "macwindow.on.rectangle")
-                .font(.system(size: 30, weight: .light))
-                .foregroundStyle(.secondary)
-                .padding(.bottom, 4)
+        // Read so the drawing follows displays being plugged in.
+        let _ = model.displayCount
+
+        VStack(spacing: Theme.Space.s) {
+            LayoutMapView(displays: Displays.current())
+                .frame(height: 120)
+                .padding(.horizontal, Theme.Space.l)
+                .padding(.bottom, Theme.Space.s)
             Text("No saved layouts yet")
-                .font(.system(size: 13, weight: .semibold))
+                .font(Theme.Text.heading)
             Text("Arrange your apps and windows the way you like, then click Save Current Layout.")
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
+                .font(Theme.Text.support)
+                .foregroundStyle(Theme.support)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, Theme.Space.l)
+            Button(action: save) {
+                WideLabel(title: "Save Current Layout", symbol: "plus")
+            }
+            .buttonStyle(.panelProminent)
+            .controlSize(.large)
+            .padding(.top, Theme.Space.s)
         }
-        .padding(.vertical, 20)
-        .padding(.horizontal, 24)
-        .frame(maxWidth: .infinity)
-        .glassSurface(in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 }

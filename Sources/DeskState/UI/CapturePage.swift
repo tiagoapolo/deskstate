@@ -28,35 +28,17 @@ struct CapturePage: View {
     }
 
     var body: some View {
-        VStack(spacing: 12) {
+        Page(model: model, scrolls: captured != nil && model.isTrusted) {
             NavBar(title: existing == nil ? "New Workspace" : "Update Workspace", back: goBack)
-
-            nameField
-
-            if let captured, captured.hasExternalDisplay {
-                displayTrigger(captured)
-                    .transition(.opacity)
+        } content: {
+            if !model.isTrusted {
+                permissionNeeded
+            } else if let captured {
+                form(saveTabs ? captured : captured.withoutTabs(), captured: captured)
+            } else {
+                loading
             }
-
-            if let captured, captured.tabCount > 0 {
-                tabsToggle(captured)
-                    .transition(.opacity)
-            }
-
-            Group {
-                if !model.isTrusted {
-                    permissionNeeded
-                } else if let captured {
-                    appList(saveTabs ? captured : captured.withoutTabs())
-                } else {
-                    ProgressView("Reading your windows…")
-                        .controlSize(.small)
-                        .font(.system(size: 11))
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
-            }
-            .frame(maxHeight: .infinity, alignment: .top)
-
+        } footer: {
             footer
         }
         .animation(.smooth(duration: 0.25), value: captured == nil)
@@ -73,55 +55,47 @@ struct CapturePage: View {
         captured = model.captureCurrentLayout()
     }
 
-    // MARK: Display trigger
+    // MARK: Form
 
-    /// Offered when an external monitor is connected: restore this layout whenever these monitors
-    /// connect again with the lid as it is now. The rule can be changed later on the workspace's page.
-    private func displayTrigger(_ captured: Workspace) -> some View {
-        let rule = model.suggestedDisplayRule(for: captured, existing: existing)
-        let owner = model.displayTriggerOwner(for: rule, excluding: existing?.id)
-        return VStack(alignment: .leading, spacing: 4) {
-            GlassSection {
-                ToggleRow(
-                    title: "Restore When These Displays Connect",
-                    subtitle: rule.summary,
-                    symbol: "display.2",
-                    color: .teal,
-                    isOn: $restoreOnDisplayChange
-                )
-            }
-            if restoreOnDisplayChange, let owner {
-                Text("“\(owner.name)” has the same display rule. Saving turns it off there.")
-                    .font(.system(size: 10))
-                    .foregroundStyle(.orange)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 12)
-            }
+    /// `workspace` is what would be saved; `captured` also has the tabs when they are left out.
+    private func form(_ workspace: Workspace, captured: Workspace) -> some View {
+        VStack(spacing: Theme.Space.m) {
+            LayoutMapView(workspace.excluding(excluded))
+                .frame(height: 100)
+                .animation(.easeOut(duration: 0.15), value: excluded)
+            nameField
+            options(captured)
+            appList(workspace)
         }
     }
 
-    // MARK: Tabs
-
-    /// Offered when a browser's tabs were read: save them so a restore reopens the pages,
-    /// or leave them out and only bring the browser's windows back.
-    private func tabsToggle(_ captured: Workspace) -> some View {
-        let browsers = captured.apps
-            .filter { !excluded.contains($0.bundleID) && !($0.browserWindows ?? []).isEmpty }
-            .map(\.name)
-        let tabs = captured.excluding(excluded).tabCount
-        return GlassSection {
-            ToggleRow(
-                title: "Save Browser Tabs",
-                subtitle: saveTabs
-                    ? "\(Workspace.plural(tabs, "tab")) in \(browsers.joined(separator: ", "))"
-                    : "Restores browser windows without reopening pages",
-                symbol: "globe",
-                color: .blue,
-                isOn: $saveTabs
-            )
+    private var loading: some View {
+        VStack(spacing: Theme.Space.l) {
+            LayoutMapView(displays: Displays.current())
+                .frame(height: 100)
+                .opacity(0.5)
+            ProgressView("Reading your windows…")
+                .controlSize(.small)
+                .font(Theme.Text.support)
+                .foregroundStyle(Theme.support)
         }
-        .disabled(browsers.isEmpty)
-        .opacity(browsers.isEmpty ? 0.5 : 1)
+    }
+
+    private var permissionNeeded: some View {
+        VStack(spacing: Theme.Space.m) {
+            Image(systemName: "hand.raised.fill")
+                .font(.system(size: 30))
+                .foregroundStyle(Theme.warning)
+                .accessibilityHidden(true)
+            Text("DeskState needs Accessibility access to see your windows.")
+                .font(Theme.Text.support)
+                .multilineTextAlignment(.center)
+                .foregroundStyle(Theme.support)
+            Button("Allow Access") { model.requestAccessibility() }
+                .buttonStyle(.panelProminent)
+                .controlSize(.large)
+        }
+        .padding(.horizontal, Theme.Space.xl)
     }
 
     // MARK: Name
@@ -131,11 +105,55 @@ struct CapturePage: View {
     private var nameField: some View {
         TextField("Name", text: $name, prompt: Text("Name this workspace, e.g. Work"))
             .textFieldStyle(.plain)
-            .font(.system(size: 14))
-            .padding(.horizontal, 14)
-            .padding(.vertical, 9)
-            .glassSurface(in: Capsule())
+            .font(Theme.Text.heading)
+            .padding(.horizontal, Theme.Space.m)
+            .frame(minHeight: 38)
+            .card()
             .onSubmit(save)
+    }
+
+    // MARK: Options
+
+    @ViewBuilder
+    private func options(_ captured: Workspace) -> some View {
+        let showsDisplays = captured.hasExternalDisplay
+        let showsTabs = captured.tabCount > 0
+        if showsDisplays || showsTabs {
+            let rule = model.suggestedDisplayRule(for: captured, existing: existing)
+            let owner = restoreOnDisplayChange && showsDisplays ? model.displayTriggerOwner(for: rule, excluding: existing?.id) : nil
+            CardSection(footer: owner.map { "“\($0.name)” has the same display rule. Saving turns it off there." }) {
+                if showsDisplays {
+                    displayTrigger(rule)
+                    if showsTabs { RowDivider() }
+                }
+                if showsTabs { tabsToggle(captured) }
+            }
+        }
+    }
+
+    /// Offered when an external monitor is connected: restore this layout whenever these monitors
+    /// connect again with the lid as it is now. The rule can be changed later on the workspace's page.
+    private func displayTrigger(_ rule: DisplayRule) -> some View {
+        ToggleRow(title: "Restore When These Displays Connect", subtitle: rule.label,
+                  symbol: "display.2", isOn: $restoreOnDisplayChange)
+    }
+
+    /// Offered when a browser's tabs were read: save them so a restore reopens the pages,
+    /// or leave them out and only bring the browser's windows back.
+    private func tabsToggle(_ captured: Workspace) -> some View {
+        let browsers = captured.apps
+            .filter { !excluded.contains($0.bundleID) && !($0.browserWindows ?? []).isEmpty }
+            .map(\.name)
+        let tabs = captured.excluding(excluded).tabCount
+        return ToggleRow(
+            title: "Save Browser Tabs",
+            subtitle: saveTabs
+                ? "\(Workspace.plural(tabs, "tab")) in \(browsers.joined(separator: ", "))"
+                : "Restores browser windows without reopening pages",
+            symbol: "globe",
+            isOn: $saveTabs
+        )
+        .disabled(browsers.isEmpty)
     }
 
     // MARK: Apps
@@ -149,60 +167,31 @@ struct CapturePage: View {
         let apps = workspace.apps.sortedForDisplay
         if apps.isEmpty {
             Text("No apps are open right now.")
-                .font(.system(size: 12))
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .font(Theme.Text.support)
+                .foregroundStyle(Theme.support)
+                .padding(.vertical, Theme.Space.l)
         } else {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    SectionLabel("Apps to include · \(selectedCount) of \(apps.count)")
-                    Button(selectedCount == apps.count ? "Select None" : "Select All") {
-                        let ids = Set(apps.map(\.bundleID))
-                        if selectedCount == apps.count {
-                            excluded.formUnion(ids)
-                        } else {
-                            excluded.subtract(ids)
-                        }
-                    }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.tint)
-                    .fixedSize()
-                    .padding(.trailing, 12)
+            AppListHeading(text: "\(selectedCount) of \(apps.count) apps included",
+                           button: selectedCount == apps.count ? "Select None" : "Select All") {
+                let ids = Set(apps.map(\.bundleID))
+                if selectedCount == apps.count {
+                    excluded.formUnion(ids)
+                } else {
+                    excluded.subtract(ids)
                 }
-
-                ScrollView {
-                    GlassSection {
-                        ForEach(Array(apps.enumerated()), id: \.element.bundleID) { index, app in
-                            if index > 0 { RowDivider(inset: 46) }
-                            AppToggleRow(app: app, isOn: Binding(
-                                get: { !excluded.contains(app.bundleID) },
-                                set: { isOn in
-                                    if isOn { excluded.remove(app.bundleID) } else { excluded.insert(app.bundleID) }
-                                }
-                            ))
+            }
+            CardSection {
+                ForEach(Array(apps.enumerated()), id: \.element.bundleID) { index, app in
+                    if index > 0 { RowDivider(inset: 44) }
+                    AppToggleRow(app: app, isOn: Binding(
+                        get: { !excluded.contains(app.bundleID) },
+                        set: { isOn in
+                            if isOn { excluded.remove(app.bundleID) } else { excluded.insert(app.bundleID) }
                         }
-                    }
+                    ))
                 }
-                .scrollIndicators(.never)
-                .scrollBounceBehavior(.basedOnSize)
             }
         }
-    }
-
-    private var permissionNeeded: some View {
-        VStack(spacing: 10) {
-            IconTile(symbol: "hand.raised.fill", color: .orange, size: 40)
-            Text("DeskState needs Accessibility access to see your windows.")
-                .font(.system(size: 12))
-                .multilineTextAlignment(.center)
-                .foregroundStyle(.secondary)
-            Button("Allow Access") { model.requestAccessibility() }
-                .glassButtonStyle(prominent: true)
-                .tint(.orange)
-        }
-        .padding(.horizontal, 24)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     // MARK: Save
@@ -218,30 +207,30 @@ struct CapturePage: View {
     }
 
     private var footer: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: Theme.Space.s) {
             if let other = nameTakenBy {
-                Text(existing == nil
-                     ? "This replaces the saved “\(other.name)”."
-                     : "Another workspace is already named “\(other.name)”.")
-                    .font(.system(size: 11))
-                    .foregroundStyle(existing == nil ? .orange : .red)
+                notice(existing == nil
+                       ? "This replaces the saved “\(other.name)”."
+                       : "Another workspace is already named “\(other.name)”.",
+                       color: existing == nil ? Theme.warning : Theme.danger)
             } else if captured != nil, selectedCount == 0 {
-                Text("Turn on at least one app.")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
+                notice("Turn on at least one app.", color: Theme.support)
             }
 
             Button(action: save) {
-                Text(existing == nil ? "Save Workspace" : "Update Workspace")
-                    .font(.system(size: 13, weight: .semibold))
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 3)
+                WideLabel(title: existing == nil ? "Save Workspace" : "Update Workspace")
             }
-            .glassButtonStyle(prominent: true)
+            .buttonStyle(.panelProminent)
             .controlSize(.large)
             .keyboardShortcut(.defaultAction)
             .disabled(!canSave)
         }
+    }
+
+    private func notice(_ text: String, color: Color) -> some View {
+        Text(text)
+            .font(Theme.Text.support)
+            .foregroundStyle(color)
     }
 
     private func save() {

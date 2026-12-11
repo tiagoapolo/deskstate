@@ -17,7 +17,7 @@ final class RestoreEngine {
             if appsLaunched > 0 { parts.append("\(appsLaunched) app\(appsLaunched == 1 ? "" : "s") launched") }
             if browserWindowsOpened > 0 { parts.append("\(browserWindowsOpened) browser window\(browserWindowsOpened == 1 ? "" : "s")") }
             if !failedApps.isEmpty { parts.append("couldn’t open \(failedApps.joined(separator: ", "))") }
-            return "Restored “\(name)” · " + parts.joined(separator: ", ")
+            return "Restored “\(name)”" + (parts.isEmpty ? "" : ": " + parts.joined(separator: ", "))
         }
     }
 
