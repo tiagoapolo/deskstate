@@ -56,7 +56,10 @@ echo "› Packing $DIST/$NAME.dmg"
 STAGE="$(mktemp -d)"
 cp -R "$APP" "$STAGE/"
 ln -s /Applications "$STAGE/Applications"
-hdiutil create -quiet -volname "DeskState $VERSION" -srcfolder "$STAGE" -fs HFS+ -format UDZO "$DIST/$NAME.dmg"
+# The size is set from the contents: without one, hdiutil makes some HFS+ images that fail verification.
+SIZE_MB=$(( $(du -sm "$STAGE" | awk '{print $1}') + 20 ))
+hdiutil create -quiet -volname "DeskState $VERSION" -srcfolder "$STAGE" -size "${SIZE_MB}m" -fs HFS+ -format UDZO "$DIST/$NAME.dmg"
+hdiutil verify -quiet "$DIST/$NAME.dmg"
 rm -rf "$STAGE"
 if [[ "$SIGN_IDENTITY" != "-" ]]; then
   codesign --sign "$SIGN_IDENTITY" --timestamp "$DIST/$NAME.dmg"
